@@ -1,0 +1,67 @@
+@use './fonts/fonts';
+@use './plugins/plugins';
+@use './custom/sidebar';
+@use './custom/layouts';
+@use './icons';
+
+:root {
+  --surface-canvas: #ffffff;
+  --surface-default: #ffffff;
+  --surface-subtle: #f2f2f2;
+  --surface-raised: #ffffff;
+  --surface-nav: #ffffff;
+  --text-primary: #000000;
+  --text-secondary: #595959;
+  --text-muted: #8a8a8a;
+  --border-default: #e5e7eb;
+  --brand-primary: #5f03ff;
+  --brand-pressed: #4900cc;
+  --brand-subtle: #f2eefd;
+  --radius-card: 18px;
+  --radius-control: 12px;
+  --shadow-card: 0 2px 14px rgba(15, 23, 42, 0.05);
+}
+
+.dark {
+  --surface-canvas: #0c0a1d;
+  --surface-default: #0c0a1d;
+  --surface-subtle: #1e1d30;
+  --surface-raised: #1e1d30;
+  --surface-nav: #110f24;
+  --text-primary: #f8fafc;
+  --text-secondary: #a1a1bd;
+  --text-muted: #787796;
+  --border-default: #29263d;
+  --brand-primary: #5f03ff;
+  --brand-pressed: #4900cc;
+  --brand-subtle: rgba(95, 3, 255, 0.18);
+  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.32);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  font-family: var(--font-infliq);
+  background-color: var(--surface-canvas);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+.infliq-card {
+  background-color: var(--surface-raised);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.infliq-btn-primary {
+  background-color: var(--brand-primary);
+  color: #ffffff;
+  border-radius: var(--radius-control);
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background-color: var(--brand-pressed);
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "menu": "القائمة",
+  "dashboard": "لوحة التحكم",
+  "infliqModules": "وحدات INFLIQ",
+  "users": "المستخدمون والمبدعون",
+  "moderation": "الإشراف والمحتوى",
+  "videos": "الفيديوهات القصيرة",
+  "liveStreams": "البث المباشر",
+  "events": "الاستكشاف والفعاليات",
+  "communities": "المجتمعات",
+  "saasBilling": "الفواتير والخطط",
+  "plans": "خطط الاشتراك",
+  "invoices": "الفواتير والمدفوعات",
+  "starterPages": "صفحات البداية",
+  "starterBlank": "صفحة بداية",
+  "authPages": "المصادقة",
+  "errorPages": "صفحات الخطأ",
+  "settings": "إعدادات المنصة",
+  "welcomeBack": "مرحباً بعودتك",
+  "searchPlaceholder": "ابحث عن المبدعين والمنشورات..."
+}

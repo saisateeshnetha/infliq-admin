@@ -1,0 +1,11 @@
+// Vertical, Horizontal & RTL layout rules
+.infliq-horizontal-nav {
+  background-color: var(--surface-nav);
+  border-bottom: 1px solid var(--border-default);
+}
+
+[dir='rtl'] {
+  .infliq-flip-rtl {
+    transform: scaleX(-1);
+  }
+}

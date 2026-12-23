@@ -1,0 +1,16 @@
+import { configureStore } from '@reduxjs/toolkit';
+import layoutReducer from './slices/layoutSlice';
+import authReducer from './slices/authSlice';
+import usersReducer from './slices/usersSlice';
+import contentReducer from './slices/contentSlice';
+import saasReducer from './slices/saasSlice';
+
+export const store = configureStore({
+  reducer: {
+    layout: layoutReducer,
+    auth: authReducer,
+    users: usersReducer,
+    content: contentReducer,
+    saas: saasReducer,
+  },
+});

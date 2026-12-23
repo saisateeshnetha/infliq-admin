@@ -1,0 +1,21 @@
+{
+  "menu": "Menu",
+  "dashboard": "Dashboard",
+  "infliqModules": "INFLIQ Modules",
+  "users": "Users & Creators",
+  "moderation": "Feed & Moderation",
+  "videos": "Shorts & Vision",
+  "liveStreams": "Live Streams",
+  "events": "Explore & Events",
+  "communities": "Communities",
+  "saasBilling": "Billing & Plans",
+  "plans": "Subscription Plans",
+  "invoices": "Invoices & Payouts",
+  "starterPages": "Platform Pages",
+  "starterBlank": "Starter Page",
+  "authPages": "Authentication",
+  "errorPages": "Error Pages",
+  "settings": "Platform Settings",
+  "welcomeBack": "Welcome back",
+  "searchPlaceholder": "Search creators, posts, invoices..."
+}
