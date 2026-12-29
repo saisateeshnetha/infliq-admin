@@ -7,7 +7,7 @@ import { forgetPassword } from '../../store/slices/authSlice';
 export default function RecoverPassword() {
   const dispatch = useDispatch();
   const { loading, resetMessage, error } = useSelector((state) => state.auth);
-  const [email, setEmail] = useState('admin@infliq.app');
+  const [email, setEmail] = useState('');
 
   const handleSubmit = (e) => {
     e.preventDefault();

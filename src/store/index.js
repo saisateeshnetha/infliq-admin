@@ -4,6 +4,7 @@ import authReducer from './slices/authSlice';
 import usersReducer from './slices/usersSlice';
 import contentReducer from './slices/contentSlice';
 import saasReducer from './slices/saasSlice';
+import cmsReducer from './slices/cmsSlice';
 
 export const store = configureStore({
   reducer: {
@@ -12,5 +13,6 @@ export const store = configureStore({
     users: usersReducer,
     content: contentReducer,
     saas: saasReducer,
+    cms: cmsReducer,
   },
 });

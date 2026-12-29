@@ -1,144 +1,243 @@
-import { createSlice } from '@reduxjs/toolkit';
+import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import {
+  apiGetDashboard,
+  apiGetSaasPlans,
+  apiUpdateSaasPlan,
+  apiGetInvoices,
+  apiUpdateInvoiceStatus,
+  apiGetFeatureFlags,
+  apiUpdateFeatureFlag,
+  apiGetAuditLogs,
+} from '../../helpers/fakebackend_helper';
+import { extractItem, extractList, getErrorMessage } from '../../helpers/normalize';
+
+function normalizePlan(p = {}) {
+  return {
+    ...p,
+    id: p.id || p._id,
+    name: p.name || 'Plan',
+    price: p.price ?? '$0',
+    period: p.period || '/month',
+    subscribers: p.subscribers ?? 0,
+    mrr: p.mrr ?? '$0',
+    features: Array.isArray(p.features) ? p.features : [],
+    highlight: Boolean(p.highlight || p.popular),
+  };
+}
+
+function normalizeInvoice(inv = {}) {
+  const statusRaw = String(inv.status || 'Paid');
+  return {
+    ...inv,
+    id: inv.id || inv._id,
+    customer: inv.customer || inv.tenant || inv.userName || 'Creator',
+    plan: inv.plan || inv.planName || 'Plan',
+    date: inv.date || (inv.createdAt ? String(inv.createdAt).slice(0, 10) : ''),
+    amount: inv.amount ?? '$0.00',
+    status: statusRaw.charAt(0).toUpperCase() + statusRaw.slice(1),
+    method: inv.method || '',
+  };
+}
+
+function normalizeFlag(f = {}) {
+  return {
+    ...f,
+    id: f.key || f.id || f._id,
+    key: f.key || f.id,
+    name: f.name || f.label || f.key || 'Feature Flag',
+    description: f.description || '',
+    enabled: Boolean(f.enabled),
+  };
+}
+
+export const fetchDashboard = createAsyncThunk(
+  'saas/fetchDashboard',
+  async (period = 'year', { rejectWithValue }) => {
+    try {
+      const res = await apiGetDashboard(period);
+      return res?.data && typeof res.data === 'object' && !Array.isArray(res.data) ? res.data : res;
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to load dashboard'));
+    }
+  }
+);
+
+export const fetchSaasPlans = createAsyncThunk(
+  'saas/fetchSaasPlans',
+  async (_, { rejectWithValue }) => {
+    try {
+      const res = await apiGetSaasPlans();
+      return {
+        plans: extractList(res, ['plans', 'tiers', 'items']).map(normalizePlan),
+        summary: res?.summary || res?.data?.summary || null,
+      };
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to load subscription plans'));
+    }
+  }
+);
+
+export const updateSaasPlanAsync = createAsyncThunk(
+  'saas/updateSaasPlan',
+  async ({ id, data }, { rejectWithValue }) => {
+    try {
+      const res = await apiUpdateSaasPlan(id, data);
+      const updated = extractItem(res, ['plan', 'tier']);
+      return updated?.id || updated?._id ? normalizePlan(updated) : { id, ...data };
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to update plan'));
+    }
+  }
+);
+
+export const fetchInvoices = createAsyncThunk(
+  'saas/fetchInvoices',
+  async (status = 'all', { rejectWithValue }) => {
+    try {
+      const res = await apiGetInvoices(status);
+      return extractList(res, ['invoices', 'payouts', 'items']).map(normalizeInvoice);
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to load invoices'));
+    }
+  }
+);
+
+export const updateInvoiceStatusAsync = createAsyncThunk(
+  'saas/updateInvoiceStatus',
+  async ({ id, status }, { rejectWithValue }) => {
+    try {
+      const res = await apiUpdateInvoiceStatus(id, String(status).toLowerCase());
+      const updated = extractItem(res, ['invoice']);
+      return updated?.id || updated?._id ? normalizeInvoice(updated) : { id, status };
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to update invoice'));
+    }
+  }
+);
+
+export const fetchFeatureFlags = createAsyncThunk(
+  'saas/fetchFeatureFlags',
+  async (_, { rejectWithValue }) => {
+    try {
+      const res = await apiGetFeatureFlags();
+      return extractList(res, ['flags', 'featureFlags', 'items']).map(normalizeFlag);
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to load feature flags'));
+    }
+  }
+);
+
+export const toggleFeatureFlagAsync = createAsyncThunk(
+  'saas/toggleFeatureFlag',
+  async ({ key, enabled }, { rejectWithValue }) => {
+    try {
+      const res = await apiUpdateFeatureFlag(key, enabled);
+      const updated = extractItem(res, ['flag']);
+      return updated?.key || updated?.id ? normalizeFlag(updated) : { key, id: key, enabled };
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to toggle feature flag'));
+    }
+  }
+);
+
+export const fetchAuditLogs = createAsyncThunk(
+  'saas/fetchAuditLogs',
+  async (_, { rejectWithValue }) => {
+    try {
+      const res = await apiGetAuditLogs();
+      return extractList(res, ['logs', 'auditLogs', 'items']);
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to load audit logs'));
+    }
+  }
+);
 
 const initialState = {
-  plans: [
-    {
-      id: 'PLN-STARTER',
-      name: 'Starter',
-      price: '$0',
-      period: '/month',
-      subscribers: '48,210',
-      mrr: '$0',
-      features: ['Feed & Buzz Access', '60s Shorts Upload', 'Standard Analytics'],
-      highlight: false,
-    },
-    {
-      id: 'PLN-CREATOR',
-      name: 'Creator Pro',
-      price: '$29',
-      period: '/month',
-      subscribers: '12,480',
-      mrr: '$361,920',
-      features: ['Verified Badge', '4K Vision Uploads', 'LiveKit HD Streaming', 'AI Tagging'],
-      highlight: true,
-    },
-    {
-      id: 'PLN-STUDIO',
-      name: 'Brand Studio',
-      price: '$99',
-      period: '/month',
-      subscribers: '3,190',
-      mrr: '$315,810',
-      features: ['Multi-seat Workspace', 'Global Pulse Event Pins', 'Custom Community Domain'],
-      highlight: false,
-    },
-    {
-      id: 'PLN-ENTERPRISE',
-      name: 'Enterprise',
-      price: '$299',
-      period: '/month',
-      subscribers: '640',
-      mrr: '$191,360',
-      features: ['Dedicated Edge CDN', 'Custom SLA & RBAC', 'API & Webhook Access'],
-      highlight: false,
-    },
-  ],
-  invoices: [
-    {
-      id: '#SK2540',
-      customer: 'Quantum Builders',
-      plan: 'Enterprise',
-      date: '22 Dec, 2026',
-      amount: '$299.00',
-      status: 'Paid',
-      method: 'Stripe •••• 4242',
-    },
-    {
-      id: '#SK2541',
-      customer: 'Rizwana Studio',
-      plan: 'Brand Studio',
-      date: '21 Dec, 2026',
-      amount: '$99.00',
-      status: 'Paid',
-      method: 'Visa •••• 8819',
-    },
-    {
-      id: '#SK2542',
-      customer: 'Daniel Vance',
-      plan: 'Creator Pro',
-      date: '21 Dec, 2026',
-      amount: '$29.00',
-      status: 'Pending',
-      method: 'PayPal',
-    },
-    {
-      id: '#SK2543',
-      customer: 'Tokyo Pulse Collective',
-      plan: 'Brand Studio',
-      date: '20 Dec, 2026',
-      amount: '$99.00',
-      status: 'Refund',
-      method: 'Mastercard •••• 1094',
-    },
-    {
-      id: '#SK2544',
-      customer: 'Sofia Alvarez',
-      plan: 'Creator Pro',
-      date: '19 Dec, 2026',
-      amount: '$29.00',
-      status: 'Paid',
-      method: 'Apple Pay',
-    },
-  ],
-  featureFlags: [
-    {
-      id: 'ff-ai-rec',
-      name: 'AI Recommendation Engine',
-      description: 'Personalized Feed & Shorts ranking via TensorFlow.js & edge embeddings',
-      enabled: true,
-    },
-    {
-      id: 'ff-livekit',
-      name: 'LiveKit Ultra-Low Latency',
-      description: 'Sub-300ms WebRTC live broadcasting for verified creators',
-      enabled: true,
-    },
-    {
-      id: 'ff-pulse-map',
-      name: 'Global Pulse Geo-Map',
-      description: 'Interactive city event pins and trending hashtag heatmaps',
-      enabled: true,
-    },
-    {
-      id: 'ff-auto-mod',
-      name: 'Automated AI Content Guard',
-      description: 'Pre-publish NSFW & spam screening on Stories and Buzz',
-      enabled: true,
-    },
-    {
-      id: 'ff-crypto-tip',
-      name: 'Instant Creator Payouts',
-      description: 'Same-day creator revenue settlements for Creator Pro+ tiers',
-      enabled: false,
-    },
-  ],
+  dashboard: null,
+  plans: [],
+  plansSummary: null,
+  invoices: [],
+  featureFlags: [],
+  auditLogs: [],
+  loading: false,
+  error: null,
 };
 
 const saasSlice = createSlice({
   name: 'saas',
   initialState,
   reducers: {
-    toggleFeatureFlag(state, action) {
-      const flag = state.featureFlags.find((f) => f.id === action.payload);
-      if (flag) flag.enabled = !flag.enabled;
+    clearSaasError(state) {
+      state.error = null;
     },
-    updateInvoiceStatus(state, action) {
-      const { id, status } = action.payload;
-      const inv = state.invoices.find((i) => i.id === id);
-      if (inv) inv.status = status;
-    },
+  },
+  extraReducers: (builder) => {
+    builder
+      .addCase(fetchDashboard.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchDashboard.fulfilled, (state, action) => {
+        state.loading = false;
+        state.dashboard = action.payload;
+      })
+      .addCase(fetchDashboard.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(fetchSaasPlans.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchSaasPlans.fulfilled, (state, action) => {
+        state.loading = false;
+        state.plans = action.payload.plans;
+        state.plansSummary = action.payload.summary;
+      })
+      .addCase(fetchSaasPlans.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(updateSaasPlanAsync.fulfilled, (state, action) => {
+        const idx = state.plans.findIndex((p) => p.id === action.payload.id);
+        if (idx !== -1) {
+          state.plans[idx] = { ...state.plans[idx], ...action.payload };
+        }
+      })
+      .addCase(fetchInvoices.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchInvoices.fulfilled, (state, action) => {
+        state.loading = false;
+        state.invoices = action.payload;
+      })
+      .addCase(fetchInvoices.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(updateInvoiceStatusAsync.fulfilled, (state, action) => {
+        const idx = state.invoices.findIndex((i) => i.id === action.payload.id);
+        if (idx !== -1) {
+          state.invoices[idx] = { ...state.invoices[idx], ...action.payload };
+        }
+      })
+      .addCase(fetchFeatureFlags.fulfilled, (state, action) => {
+        state.featureFlags = action.payload;
+      })
+      .addCase(toggleFeatureFlagAsync.fulfilled, (state, action) => {
+        const flag = state.featureFlags.find(
+          (f) => f.key === action.payload.key || f.id === action.payload.id
+        );
+        if (flag) {
+          flag.enabled = action.payload.enabled;
+        }
+      })
+      .addCase(fetchAuditLogs.fulfilled, (state, action) => {
+        state.auditLogs = action.payload;
+      });
   },
 });
 
-export const { toggleFeatureFlag, updateInvoiceStatus } = saasSlice.actions;
+export const { clearSaasError } = saasSlice.actions;
 export default saasSlice.reducer;

@@ -2,21 +2,25 @@ import { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, useNavigate } from 'react-router-dom';
 import { Zap, Loader2 } from 'lucide-react';
-import { registerUser } from '../../store/slices/authSlice';
+import { bootstrapAdmin, registerUser } from '../../store/slices/authSlice';
 
 export default function Register() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { loading, error } = useSelector((state) => state.auth);
+  const [isBootstrap, setIsBootstrap] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const res = await dispatch(registerUser({ name, email, password }));
-    if (registerUser.fulfilled.match(res)) {
-      navigate('/dashboard', { replace: true });
+    const action = isBootstrap
+      ? bootstrapAdmin({ name, email, password })
+      : registerUser({ name, email, password });
+    const res = await dispatch(action);
+    if (bootstrapAdmin.fulfilled.match(res) || registerUser.fulfilled.match(res)) {
+      navigate(res.payload?.accessToken ? '/dashboard' : '/login', { replace: true });
     }
   };
 
@@ -27,7 +31,30 @@ export default function Register() {
           <div className="w-9 h-9 rounded-[12px] bg-[#5f03ff] text-white flex items-center justify-center">
             <Zap className="w-4 h-4 fill-white" />
           </div>
-          <span className="font-bold text-lg">INFLIQ Admin Registration</span>
+          <span className="font-bold text-lg">
+            {isBootstrap ? 'Bootstrap Super Admin' : 'INFLIQ Admin Registration'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-[12px] bg-[var(--surface-subtle)]">
+          <button
+            type="button"
+            onClick={() => setIsBootstrap(false)}
+            className={`py-1.5 rounded-[10px] text-xs font-semibold transition-colors ${
+              !isBootstrap ? 'bg-[#5f03ff] text-white' : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            Register Workspace
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsBootstrap(true)}
+            className={`py-1.5 rounded-[10px] text-xs font-semibold transition-colors ${
+              isBootstrap ? 'bg-[#5f03ff] text-white' : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            Initial Bootstrap
+          </button>
         </div>
 
         {error && (
@@ -40,7 +67,7 @@ export default function Register() {
           <input
             type="text"
             required
-            placeholder="Workspace / Admin Name"
+            placeholder={isBootstrap ? 'Super Admin Name' : 'Workspace / Admin Name'}
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="w-full h-11 px-4 rounded-[12px] bg-[var(--surface-subtle)] border border-[var(--border-default)] text-sm"
@@ -67,7 +94,7 @@ export default function Register() {
             className="w-full h-11 infliq-btn-primary text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-            Register Workspace
+            {isBootstrap ? 'Create Super Admin' : 'Register Workspace'}
           </button>
         </form>
 

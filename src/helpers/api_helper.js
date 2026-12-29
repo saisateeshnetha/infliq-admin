@@ -1,11 +1,12 @@
 import axios from 'axios';
-import { mockAxiosAdapter } from './mockBackendAdapter';
 
-const API_URL = import.meta.env.VITE_API_URL || '';
+const API_URL = import.meta.env.VITE_API_URL || 'https://16.112.220.169.sslip.io';
 
 const axiosApi = axios.create({
   baseURL: API_URL,
-  adapter: API_URL ? undefined : mockAxiosAdapter,
+  headers: {
+    'Content-Type': 'application/json',
+  },
 });
 
 axiosApi.interceptors.request.use((config) => {
@@ -13,19 +14,32 @@ axiosApi.interceptors.request.use((config) => {
     const raw = localStorage.getItem('authUser');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed?.accessToken) {
-        config.headers.Authorization = `Bearer ${parsed.accessToken}`;
+      const token = parsed?.accessToken || parsed?.token;
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
       }
     }
   } catch {
-    // ignore
+    // ignore storage errors
   }
   return config;
 });
 
 axiosApi.interceptors.response.use(
   (response) => response,
-  (error) => Promise.reject(error)
+  (error) => {
+    const status = error?.response?.status;
+    const reqUrl = error?.config?.url || '';
+    const isAuthEndpoint =
+      reqUrl.includes('/api/admin/login') ||
+      reqUrl.includes('/api/admin/register') ||
+      reqUrl.includes('/api/admin/bootstrap') ||
+      reqUrl.includes('/api/admin/unlock');
+    if (status === 401 && !isAuthEndpoint) {
+      localStorage.removeItem('authUser');
+    }
+    return Promise.reject(error);
+  }
 );
 
 export async function get(url, config = {}) {
@@ -47,3 +61,5 @@ export async function patch(url, data, config = {}) {
 export async function del(url, config = {}) {
   return axiosApi.delete(url, { ...config }).then((response) => response.data);
 }
+
+export default axiosApi;

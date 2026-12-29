@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useSelector } from 'react-redux';
+import { useEffect, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import { Link, useOutletContext } from 'react-router-dom';
 import {
   Users,
@@ -11,66 +11,75 @@ import {
   ShieldAlert,
   CheckCircle2,
   MapPin,
+  Loader2,
 } from 'lucide-react';
 import Breadcrumb from '../components/Common/Breadcrumb';
-
-const CHART_DATA = {
-  Year: [
-    { label: 'Jan', feed: 44, video: 22, saas: 18 },
-    { label: 'Feb', feed: 55, video: 28, saas: 24 },
-    { label: 'Mar', feed: 41, video: 35, saas: 29 },
-    { label: 'Apr', feed: 67, video: 32, saas: 34 },
-    { label: 'May', feed: 49, video: 40, saas: 38 },
-    { label: 'Jun', feed: 63, video: 45, saas: 42 },
-    { label: 'Jul', feed: 72, video: 48, saas: 46 },
-    { label: 'Aug', feed: 68, video: 52, saas: 50 },
-    { label: 'Sep', feed: 78, video: 56, saas: 54 },
-    { label: 'Oct', feed: 84, video: 61, saas: 58 },
-    { label: 'Nov', feed: 88, video: 64, saas: 62 },
-    { label: 'Dec', feed: 95, video: 70, saas: 68 },
-  ],
-  Month: [
-    { label: 'W1', feed: 62, video: 42, saas: 48 },
-    { label: 'W2', feed: 74, video: 50, saas: 52 },
-    { label: 'W3', feed: 81, video: 58, saas: 60 },
-    { label: 'W4', feed: 92, video: 66, saas: 68 },
-  ],
-  Week: [
-    { label: 'Mon', feed: 50, video: 32, saas: 38 },
-    { label: 'Tue', feed: 64, video: 41, saas: 44 },
-    { label: 'Wed', feed: 58, video: 39, saas: 42 },
-    { label: 'Thu', feed: 72, video: 49, saas: 53 },
-    { label: 'Fri', feed: 85, video: 60, saas: 61 },
-    { label: 'Sat', feed: 91, video: 68, saas: 64 },
-    { label: 'Sun', feed: 78, video: 54, saas: 55 },
-  ],
-};
+import { fetchDashboard } from '../store/slices/saasSlice';
 
 export default function DashboardPage() {
+  const dispatch = useDispatch();
   const { searchQuery = '' } = useOutletContext() || {};
   const { adminUser } = useSelector((state) => state.auth);
   const { activeTenant } = useSelector((state) => state.layout);
-  const users = useSelector((state) => state.users.items);
-  const liveStreams = useSelector((state) => state.content.liveStreams);
-  const invoices = useSelector((state) => state.saas.invoices);
+  const { dashboard, loading, error } = useSelector((state) => state.saas);
 
   const [period, setPeriod] = useState('Year');
-  const bars = CHART_DATA[period];
-  const activeLiveCount = liveStreams.filter((s) => s.status === 'Live').length;
 
-  const filteredInvoices = invoices.filter(
-    (inv) =>
-      inv.customer.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      inv.id.toLowerCase().includes(searchQuery.toLowerCase())
+  useEffect(() => {
+    dispatch(fetchDashboard(period.toLowerCase()));
+  }, [dispatch, period]);
+
+  const kpis = dashboard?.kpis || dashboard?.summary || {};
+  const bars = Array.isArray(dashboard?.engagementSeries)
+    ? dashboard.engagementSeries
+    : Array.isArray(dashboard?.series)
+    ? dashboard.series
+    : Array.isArray(dashboard?.chart)
+    ? dashboard.chart
+    : [];
+  const activities = Array.isArray(dashboard?.activity)
+    ? dashboard.activity
+    : Array.isArray(dashboard?.recentActivity)
+    ? dashboard.recentActivity
+    : [];
+  const topCities = Array.isArray(dashboard?.topCities) ? dashboard.topCities : [];
+  const trafficSources = Array.isArray(dashboard?.trafficSources) ? dashboard.trafficSources : [];
+  const latestTransactions = Array.isArray(dashboard?.latestTransactions)
+    ? dashboard.latestTransactions
+    : Array.isArray(dashboard?.transactions)
+    ? dashboard.transactions
+    : [];
+
+  const q = searchQuery.toLowerCase();
+  const filteredInvoices = latestTransactions.filter((inv) => {
+    if (!q) return true;
+    const customer = String(inv.customer || inv.tenant || '').toLowerCase();
+    const id = String(inv.id || '').toLowerCase();
+    return customer.includes(q) || id.includes(q);
+  });
+
+  const maxBarTotal = Math.max(
+    1,
+    ...bars.map((b) => (Number(b.feed) || 0) + (Number(b.video) || 0) + (Number(b.saas) || 0))
   );
+
+  const goalPct = Number(kpis.revenueGoalPercent ?? kpis.goalPercent ?? 0);
+  const clampedGoal = Math.max(0, Math.min(100, goalPct));
+  const firstName = (adminUser?.name || 'Admin').split(' ')[0];
 
   return (
     <div className="space-y-6">
-      <Breadcrumb title={activeTenant} breadcrumbItem="Dashboard" />
+      <Breadcrumb title={activeTenant || 'Admin'} breadcrumbItem="Dashboard" />
+
+      {error && (
+        <div className="p-3 rounded-[12px] bg-rose-500/10 text-rose-500 text-xs font-medium">
+          {error}
+        </div>
+      )}
 
       {/* Top Row */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        {/* Left: INFLIQ Figma Gradient Hero Card + Monthly Revenue */}
+        {/* Left: Hero Card + Monthly Revenue */}
         <div className="xl:col-span-4 space-y-6">
           <div className="infliq-card overflow-hidden">
             <div
@@ -80,25 +89,31 @@ export default function DashboardPage() {
                   'linear-gradient(146deg, rgb(0, 20, 135) 6.3%, rgb(112, 64, 189) 112.6%)',
               }}
             >
-              <h2 className="text-lg font-bold">Welcome back, {adminUser.name.split(' ')[0]}</h2>
-              <p className="text-xs text-white/80 mt-0.5">{activeTenant} • {adminUser.role}</p>
+              <h2 className="text-lg font-bold">Welcome back, {firstName}</h2>
+              <p className="text-xs text-white/80 mt-0.5">
+                {activeTenant} {adminUser?.role ? `• ${adminUser.role}` : ''}
+              </p>
               <div className="mt-5 flex items-center justify-between text-xs">
                 <div>
                   <span className="text-white/75 block">Creators</span>
-                  <strong className="text-base">{users.length}K</strong>
+                  <strong className="text-base">{kpis.creatorsCount ?? kpis.activeCreators ?? '—'}</strong>
                 </div>
                 <div>
                   <span className="text-white/75 block">Monthly Revenue</span>
-                  <strong className="text-base">$869K</strong>
+                  <strong className="text-base">{kpis.monthlyRevenue ?? kpis.mrr ?? '—'}</strong>
                 </div>
                 <div>
                   <span className="text-white/75 block">Live Rooms</span>
-                  <strong className="text-base text-emerald-300">{activeLiveCount} Live</strong>
+                  <strong className="text-base text-emerald-300">
+                    {kpis.liveRooms ?? kpis.activeLiveStreams ?? 0} Live
+                  </strong>
                 </div>
               </div>
             </div>
             <div className="p-5 flex items-center justify-between">
-              <span className="text-xs text-[var(--text-secondary)]">Last login: {adminUser.lastLogin}</span>
+              <span className="text-xs text-[var(--text-secondary)]">
+                {adminUser?.lastLogin ? `Last login: ${adminUser.lastLogin}` : 'Session active'}
+              </span>
               <Link
                 to="/settings"
                 className="inline-flex items-center gap-1 px-3.5 py-1.5 infliq-btn-primary text-xs font-semibold"
@@ -112,10 +127,10 @@ export default function DashboardPage() {
             <h3 className="text-[15px] font-bold mb-3">Monthly Revenue</h3>
             <div className="flex items-center justify-between gap-4">
               <div>
-                <div className="text-2xl font-bold">$86,910</div>
+                <div className="text-2xl font-bold">{kpis.monthlyRevenue ?? kpis.mrr ?? '—'}</div>
                 <div className="flex items-center gap-1.5 mt-1.5 text-xs">
                   <span className="inline-flex items-center gap-0.5 text-emerald-500 font-semibold">
-                    +12.4% <TrendingUp className="w-3.5 h-3.5" />
+                    {kpis.revenueGrowth ?? '0%'} <TrendingUp className="w-3.5 h-3.5" />
                   </span>
                   <span className="text-[var(--text-muted)]">vs last month</span>
                 </div>
@@ -138,11 +153,11 @@ export default function DashboardPage() {
                     strokeWidth="10"
                     strokeLinecap="round"
                     strokeDasharray="251.2"
-                    strokeDashoffset={251.2 * (1 - 0.76)}
+                    strokeDashoffset={251.2 * (1 - clampedGoal / 100)}
                   />
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-sm font-bold">76%</span>
+                  <span className="text-sm font-bold">{clampedGoal}%</span>
                   <span className="text-[10px] text-[var(--text-muted)]">Goal</span>
                 </div>
               </div>
@@ -156,8 +171,10 @@ export default function DashboardPage() {
             <div className="infliq-card p-5 flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium text-[var(--text-muted)]">Active Creators</p>
-                <h4 className="text-xl font-bold mt-1">64,520</h4>
-                <span className="text-[11.5px] text-emerald-500 font-semibold">+8.2% this week</span>
+                <h4 className="text-xl font-bold mt-1">{kpis.activeCreators ?? '—'}</h4>
+                <span className="text-[11.5px] text-emerald-500 font-semibold">
+                  {kpis.creatorsGrowth ?? ''}
+                </span>
               </div>
               <div className="w-11 h-11 infliq-icon-badge">
                 <Users className="w-5 h-5" />
@@ -167,8 +184,10 @@ export default function DashboardPage() {
             <div className="infliq-card p-5 flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium text-[var(--text-muted)]">Shorts &amp; Vision Views</p>
-                <h4 className="text-xl font-bold mt-1">2.48M</h4>
-                <span className="text-[11.5px] text-emerald-500 font-semibold">+14.6% this week</span>
+                <h4 className="text-xl font-bold mt-1">{kpis.videoViews ?? kpis.totalViews ?? '—'}</h4>
+                <span className="text-[11.5px] text-emerald-500 font-semibold">
+                  {kpis.viewsGrowth ?? ''}
+                </span>
               </div>
               <div className="w-11 h-11 infliq-icon-badge">
                 <Eye className="w-5 h-5" />
@@ -178,8 +197,10 @@ export default function DashboardPage() {
             <div className="infliq-card p-5 flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium text-[var(--text-muted)]">Avg. Creator Payout</p>
-                <h4 className="text-xl font-bold mt-1">$1,420</h4>
-                <span className="text-[11.5px] text-amber-500 font-semibold">+4.1% vs prev</span>
+                <h4 className="text-xl font-bold mt-1">{kpis.avgPayout ?? '—'}</h4>
+                <span className="text-[11.5px] text-amber-500 font-semibold">
+                  {kpis.payoutGrowth ?? ''}
+                </span>
               </div>
               <div className="w-11 h-11 infliq-icon-badge">
                 <DollarSign className="w-5 h-5" />
@@ -213,30 +234,41 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <div className="h-56 flex items-end justify-between gap-2 sm:gap-3 pt-4 border-b border-[var(--border-default)] pb-2">
-              {bars.map((bar) => {
-                const maxTotal = 240;
-                const feedH = Math.round((bar.feed / maxTotal) * 100);
-                const videoH = Math.round((bar.video / maxTotal) * 100);
-                const saasH = Math.round((bar.saas / maxTotal) * 100);
-                return (
-                  <div key={bar.label} className="flex-1 flex flex-col items-center h-full justify-end">
-                    <div className="w-full max-w-[22px] flex flex-col-reverse rounded-t-md overflow-hidden h-full justify-start">
-                      <div style={{ height: `${feedH}%` }} className="bg-[#5f03ff]" />
-                      <div style={{ height: `${videoH}%` }} className="bg-[#a78bfa]" />
-                      <div style={{ height: `${saasH}%` }} className="bg-emerald-500" />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="flex items-center justify-between gap-2 sm:gap-3 pt-2">
-              {bars.map((bar) => (
-                <span key={bar.label} className="flex-1 text-center text-[11px] text-[var(--text-muted)]">
-                  {bar.label}
-                </span>
-              ))}
-            </div>
+            {loading && bars.length === 0 ? (
+              <div className="h-56 flex items-center justify-center text-xs text-[var(--text-muted)] gap-2">
+                <Loader2 className="w-4 h-4 animate-spin" /> Loading engagement data...
+              </div>
+            ) : bars.length === 0 ? (
+              <div className="h-56 flex items-center justify-center text-xs text-[var(--text-muted)]">
+                No engagement series data available for this period.
+              </div>
+            ) : (
+              <>
+                <div className="h-56 flex items-end justify-between gap-2 sm:gap-3 pt-4 border-b border-[var(--border-default)] pb-2">
+                  {bars.map((bar) => {
+                    const feedH = Math.round(((Number(bar.feed) || 0) / maxBarTotal) * 100);
+                    const videoH = Math.round(((Number(bar.video) || 0) / maxBarTotal) * 100);
+                    const saasH = Math.round(((Number(bar.saas) || 0) / maxBarTotal) * 100);
+                    return (
+                      <div key={bar.label} className="flex-1 flex flex-col items-center h-full justify-end">
+                        <div className="w-full max-w-[22px] flex flex-col-reverse rounded-t-md overflow-hidden h-full justify-start">
+                          <div style={{ height: `${feedH}%` }} className="bg-[#5f03ff]" />
+                          <div style={{ height: `${videoH}%` }} className="bg-[#a78bfa]" />
+                          <div style={{ height: `${saasH}%` }} className="bg-emerald-500" />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center justify-between gap-2 sm:gap-3 pt-2">
+                  {bars.map((bar) => (
+                    <span key={bar.label} className="flex-1 text-center text-[11px] text-[var(--text-muted)]">
+                      {bar.label}
+                    </span>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -245,71 +277,83 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         <div className="infliq-card p-6">
           <h3 className="text-[15px] font-bold mb-4">Platform Activity</h3>
-          <div className="space-y-4 border-s-2 border-[var(--border-default)] ms-2 ps-4">
-            <div className="relative">
-              <Radio className="w-4 h-4 text-emerald-500 absolute -start-[25px] top-0.5 bg-[var(--surface-raised)]" />
-              <div className="text-[11px] text-[var(--text-muted)]">Just now</div>
-              <p className="text-[13px] font-medium">Rizwana Khan started LiveKit room (1,842 viewers)</p>
+          {activities.length === 0 ? (
+            <p className="text-xs text-[var(--text-muted)]">No recent activity.</p>
+          ) : (
+            <div className="space-y-4 border-s-2 border-[var(--border-default)] ms-2 ps-4">
+              {activities.map((act, idx) => (
+                <div key={act.id || idx} className="relative">
+                  {act.type === 'live' ? (
+                    <Radio className="w-4 h-4 text-emerald-500 absolute -start-[25px] top-0.5 bg-[var(--surface-raised)]" />
+                  ) : act.type === 'alert' || act.type === 'moderation' ? (
+                    <ShieldAlert className="w-4 h-4 text-amber-500 absolute -start-[25px] top-0.5 bg-[var(--surface-raised)]" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4 text-[#5f03ff] absolute -start-[25px] top-0.5 bg-[var(--surface-raised)]" />
+                  )}
+                  <div className="text-[11px] text-[var(--text-muted)]">{act.time || act.createdAt}</div>
+                  <p className="text-[13px] font-medium">{act.message || act.title}</p>
+                </div>
+              ))}
             </div>
-            <div className="relative">
-              <ShieldAlert className="w-4 h-4 text-amber-500 absolute -start-[25px] top-0.5 bg-[var(--surface-raised)]" />
-              <div className="text-[11px] text-[var(--text-muted)]">18 mins ago</div>
-              <p className="text-[13px] font-medium">AI Guard flagged post #PST-403 for review</p>
-            </div>
-            <div className="relative">
-              <CheckCircle2 className="w-4 h-4 text-[#5f03ff] absolute -start-[25px] top-0.5 bg-[var(--surface-raised)]" />
-              <div className="text-[11px] text-[var(--text-muted)]">1 hour ago</div>
-              <p className="text-[13px] font-medium">Quantum Builders renewed Enterprise Creator plan</p>
-            </div>
-          </div>
+          )}
         </div>
 
         <div className="infliq-card p-6">
           <h3 className="text-[15px] font-bold mb-4">Top Global Pulse Cities</h3>
-          <div className="divide-y divide-[var(--border-default)]">
-            {[
-              { city: 'Tokyo, JP', users: '18,420', growth: '+24%' },
-              { city: 'London, UK', users: '14,190', growth: '+19%' },
-              { city: 'Mumbai, IN', users: '12,840', growth: '+31%' },
-            ].map((row) => (
-              <div key={row.city} className="py-3 flex items-center justify-between first:pt-0 last:pb-0">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 infliq-icon-badge">
-                    <MapPin className="w-4 h-4" />
+          {topCities.length === 0 ? (
+            <p className="text-xs text-[var(--text-muted)]">No city metrics available.</p>
+          ) : (
+            <div className="divide-y divide-[var(--border-default)]">
+              {topCities.map((row) => (
+                <div key={row.city} className="py-3 flex items-center justify-between first:pt-0 last:pb-0">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 infliq-icon-badge">
+                      <MapPin className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-[13px] font-semibold">{row.city}</div>
+                      <div className="text-[11.5px] text-[var(--text-muted)]">
+                        {row.users ?? row.creators ?? 0} creators
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <div className="text-[13px] font-semibold">{row.city}</div>
-                    <div className="text-[11.5px] text-[var(--text-muted)]">{row.users} creators</div>
-                  </div>
+                  {row.growth && (
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-500">
+                      {row.growth}
+                    </span>
+                  )}
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-500">
-                  {row.growth}
-                </span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="infliq-card p-6 md:col-span-2 xl:col-span-1">
           <h3 className="text-[15px] font-bold mb-4">Module Traffic Source</h3>
-          <div className="space-y-4">
-            {[
-              { name: 'Feed & Stories', value: '42%', width: 'w-[42%]', color: 'bg-[#5f03ff]' },
-              { name: 'Shorts & Vision', value: '29%', width: 'w-[29%]', color: 'bg-emerald-500' },
-              { name: 'Explore Pulse Map', value: '18%', width: 'w-[18%]', color: 'bg-amber-500' },
-              { name: 'Communities & Live', value: '11%', width: 'w-[11%]', color: 'bg-sky-500' },
-            ].map((item) => (
-              <div key={item.name}>
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="font-medium">{item.name}</span>
-                  <span className="text-[var(--text-muted)]">{item.value}</span>
-                </div>
-                <div className="h-2 rounded-full bg-[var(--surface-subtle)] overflow-hidden">
-                  <div className={`h-full rounded-full ${item.color} ${item.width}`} />
-                </div>
-              </div>
-            ))}
-          </div>
+          {trafficSources.length === 0 ? (
+            <p className="text-xs text-[var(--text-muted)]">No traffic source data available.</p>
+          ) : (
+            <div className="space-y-4">
+              {trafficSources.map((item, idx) => {
+                const pct = parseFloat(String(item.percent ?? item.value ?? 0)) || 0;
+                const colors = ['bg-[#5f03ff]', 'bg-emerald-500', 'bg-amber-500', 'bg-sky-500'];
+                return (
+                  <div key={item.name}>
+                    <div className="flex items-center justify-between text-xs mb-1.5">
+                      <span className="font-medium">{item.name}</span>
+                      <span className="text-[var(--text-muted)]">{item.value ?? `${pct}%`}</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-[var(--surface-subtle)] overflow-hidden">
+                      <div
+                        style={{ width: `${Math.min(100, pct)}%` }}
+                        className={`h-full rounded-full ${colors[idx % colors.length]}`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
@@ -318,45 +362,53 @@ export default function DashboardPage() {
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-[15px] font-bold">Latest Transactions</h3>
           <Link to="/billing/invoices" className="text-xs font-semibold text-[#5f03ff] dark:text-[#a78bfa] hover:underline">
-            View All →
+            View all
           </Link>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-start border-collapse min-w-[640px]">
+          <table className="w-full text-start border-collapse min-w-[660px]">
             <thead>
-              <tr className="bg-[var(--surface-subtle)] text-[var(--text-secondary)] text-xs font-semibold">
-                <th className="py-3 px-4 rounded-s-[10px]">Order ID</th>
-                <th className="py-3 px-4">Customer</th>
-                <th className="py-3 px-4">Plan</th>
+              <tr className="bg-[var(--surface-subtle)] text-[var(--text-secondary)] text-xs font-semibold border-y border-[var(--border-default)]">
+                <th className="py-3 px-4">Order ID</th>
+                <th className="py-3 px-4">Creator / Tenant</th>
                 <th className="py-3 px-4">Date</th>
                 <th className="py-3 px-4">Total</th>
-                <th className="py-3 px-4 rounded-e-[10px]">Status</th>
+                <th className="py-3 px-4">Payment Status</th>
+                <th className="py-3 px-4">Payment Method</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-default)] text-[13px]">
-              {filteredInvoices.map((inv) => (
-                <tr key={inv.id}>
-                  <td className="py-3 px-4 font-semibold">{inv.id}</td>
-                  <td className="py-3 px-4">{inv.customer}</td>
-                  <td className="py-3 px-4 text-[var(--text-muted)]">{inv.plan}</td>
-                  <td className="py-3 px-4 text-[var(--text-muted)]">{inv.date}</td>
-                  <td className="py-3 px-4 font-semibold">{inv.amount}</td>
-                  <td className="py-3 px-4">
-                    <span
-                      className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                        inv.status === 'Paid'
-                          ? 'bg-emerald-500/10 text-emerald-500'
-                          : inv.status === 'Pending'
-                          ? 'bg-amber-500/10 text-amber-500'
-                          : 'bg-rose-500/10 text-rose-500'
-                      }`}
-                    >
-                      {inv.status}
-                    </span>
+              {filteredInvoices.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-xs text-[var(--text-muted)]">
+                    No transactions found.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredInvoices.map((inv) => (
+                  <tr key={inv.id} className="hover:bg-[var(--surface-subtle)]/50 transition-colors">
+                    <td className="py-3 px-4 font-semibold">{inv.id}</td>
+                    <td className="py-3 px-4">{inv.customer || inv.tenant}</td>
+                    <td className="py-3 px-4 text-[var(--text-muted)]">{inv.date}</td>
+                    <td className="py-3 px-4 font-semibold">{inv.amount}</td>
+                    <td className="py-3 px-4">
+                      <span
+                        className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                          String(inv.status).toLowerCase() === 'paid'
+                            ? 'bg-emerald-500/10 text-emerald-500'
+                            : String(inv.status).toLowerCase() === 'pending'
+                            ? 'bg-amber-500/10 text-amber-500'
+                            : 'bg-rose-500/10 text-rose-500'
+                        }`}
+                      >
+                        {inv.status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-[var(--text-secondary)]">{inv.method || '—'}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

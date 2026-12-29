@@ -6,12 +6,11 @@ import {
   Radio,
   MapPin,
   Globe2,
+  FileText,
+  LifeBuoy,
   CreditCard,
   Receipt,
   Settings,
-  FileText,
-  Lock,
-  AlertTriangle,
 } from 'lucide-react';
 
 export const NAV_GROUPS = [
@@ -23,11 +22,13 @@ export const NAV_GROUPS = [
     key: 'infliqModules',
     items: [
       { key: 'users', path: '/users', icon: Users },
-      { key: 'moderation', path: '/moderation', icon: ShieldAlert, badge: '1' },
+      { key: 'moderation', path: '/moderation', icon: ShieldAlert },
       { key: 'videos', path: '/videos', icon: Film },
       { key: 'liveStreams', path: '/live-streams', icon: Radio, dot: true },
       { key: 'events', path: '/events', icon: MapPin },
       { key: 'communities', path: '/communities', icon: Globe2 },
+      { key: 'contentLegal', path: '/content-legal', icon: FileText },
+      { key: 'supportCompliance', path: '/support-compliance', icon: LifeBuoy },
     ],
   },
   {
@@ -39,11 +40,6 @@ export const NAV_GROUPS = [
   },
   {
     key: 'starterPages',
-    items: [
-      { key: 'starterBlank', path: '/starter', icon: FileText },
-      { key: 'authPages', path: '/login', icon: Lock },
-      { key: 'errorPages', path: '/error-404', icon: AlertTriangle },
-      { key: 'settings', path: '/settings', icon: Settings },
-    ],
+    items: [{ key: 'settings', path: '/settings', icon: Settings }],
   },
 ];

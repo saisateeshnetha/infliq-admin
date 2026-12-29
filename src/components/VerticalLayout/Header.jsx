@@ -22,7 +22,8 @@ import {
   setMobileMenuOpen,
   setActiveTenant,
   showRightSidebarAction,
-  markAllNotificationsRead,
+  markAllNotificationsReadAsync,
+  runAdminSearch,
   changeLayoutMode,
   setLanguage,
 } from '../../store/slices/layoutSlice';
@@ -46,6 +47,7 @@ export default function Header({ searchQuery, onSearchChange }) {
     activeTenant,
     tenantsList,
     notifications,
+    searchResults,
     lang,
   } = useSelector((state) => state.layout);
   const { adminUser } = useSelector((state) => state.auth);
@@ -55,9 +57,20 @@ export default function Header({ searchQuery, onSearchChange }) {
   const [langOpen, setLangOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const dropdownRef = useRef(null);
   const unreadCount = notifications.filter((n) => n.unread).length;
+
+  useEffect(() => {
+    if (!searchQuery || !searchQuery.trim()) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      dispatch(runAdminSearch(searchQuery));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [dispatch, searchQuery]);
 
   const isColored = topbarTheme === topBarThemeTypes.COLORED;
   const isDarkBar = topbarTheme === topBarThemeTypes.DARK;
@@ -75,6 +88,7 @@ export default function Header({ searchQuery, onSearchChange }) {
         setLangOpen(false);
         setNotifOpen(false);
         setProfileOpen(false);
+        setSearchOpen(false);
       }
     }
     document.addEventListener('mousedown', handleOutside);
@@ -130,7 +144,11 @@ export default function Header({ searchQuery, onSearchChange }) {
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
+            onFocus={() => setSearchOpen(true)}
+            onChange={(e) => {
+              onSearchChange(e.target.value);
+              setSearchOpen(Boolean(e.target.value.trim()));
+            }}
             placeholder={t('searchPlaceholder')}
             className={`w-full h-[38px] ps-10 pe-4 rounded-full text-[13px] focus:outline-none ${
               isColored || isDarkBar
@@ -138,6 +156,46 @@ export default function Header({ searchQuery, onSearchChange }) {
                 : 'bg-[var(--surface-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]'
             }`}
           />
+
+          {searchOpen && searchQuery.trim() && searchResults && (
+            <div className="absolute start-0 mt-2 w-80 infliq-card py-2 z-50 text-[var(--text-primary)] max-h-80 overflow-y-auto">
+              {[
+                { label: 'Creators', items: searchResults.creators || searchResults.users || [], path: '/users' },
+                { label: 'Posts', items: searchResults.posts || [], path: '/moderation' },
+                { label: 'Invoices', items: searchResults.invoices || [], path: '/billing/invoices' },
+              ].map((group) =>
+                group.items.length > 0 ? (
+                  <div key={group.label} className="px-3 py-1.5">
+                    <div className="text-[10.5px] font-bold uppercase text-[var(--text-muted)] mb-1">
+                      {group.label}
+                    </div>
+                    {group.items.slice(0, 4).map((item, idx) => (
+                      <button
+                        key={item.id || item._id || idx}
+                        type="button"
+                        onClick={() => {
+                          navigate(group.path);
+                          setSearchOpen(false);
+                        }}
+                        className="w-full text-start px-2 py-1.5 rounded-[8px] text-[12.5px] hover:bg-[var(--surface-subtle)] truncate"
+                      >
+                        {item.name || item.title || item.customer || item.id}
+                      </button>
+                    ))}
+                  </div>
+                ) : null
+              )}
+              {!(
+                (searchResults.creators || searchResults.users || []).length ||
+                (searchResults.posts || []).length ||
+                (searchResults.invoices || []).length
+              ) && (
+                <div className="px-4 py-3 text-xs text-[var(--text-muted)] text-center">
+                  No global search matches.
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -159,27 +217,31 @@ export default function Header({ searchQuery, onSearchChange }) {
             }`}
           >
             <Building2 className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden md:inline max-w-[125px] truncate">{activeTenant}</span>
+            <span className="hidden md:inline max-w-[125px] truncate">{activeTenant || 'Workspace'}</span>
             <ChevronDown className="w-3.5 h-3.5" />
           </button>
 
           {tenantOpen && (
             <div className="absolute end-0 mt-2 w-52 infliq-card py-1.5 z-50 text-[var(--text-primary)]">
-              {tenantsList.map((tenant) => (
-                <button
-                  key={tenant}
-                  type="button"
-                  onClick={() => {
-                    dispatch(setActiveTenant(tenant));
-                    setTenantOpen(false);
-                  }}
-                  className={`w-full text-start px-3.5 py-2 text-[13px] hover:bg-[var(--surface-subtle)] ${
-                    activeTenant === tenant ? 'text-[#5f03ff] font-semibold' : ''
-                  }`}
-                >
-                  {tenant}
-                </button>
-              ))}
+              {tenantsList.length === 0 ? (
+                <div className="px-3.5 py-2 text-xs text-[var(--text-muted)]">No workspaces</div>
+              ) : (
+                tenantsList.map((tenant) => (
+                  <button
+                    key={tenant}
+                    type="button"
+                    onClick={() => {
+                      dispatch(setActiveTenant(tenant));
+                      setTenantOpen(false);
+                    }}
+                    className={`w-full text-start px-3.5 py-2 text-[13px] hover:bg-[var(--surface-subtle)] ${
+                      activeTenant === tenant ? 'text-[#5f03ff] font-semibold' : ''
+                    }`}
+                  >
+                    {tenant}
+                  </button>
+                ))
+              )}
             </div>
           )}
         </div>
@@ -270,22 +332,28 @@ export default function Header({ searchQuery, onSearchChange }) {
                 <span className="text-[13.5px] font-semibold">Notifications</span>
                 <button
                   type="button"
-                  onClick={() => dispatch(markAllNotificationsRead())}
+                  onClick={() => dispatch(markAllNotificationsReadAsync())}
                   className="text-[12px] text-[#5f03ff] hover:underline"
                 >
                   Mark all read
                 </button>
               </div>
               <div className="max-h-72 overflow-y-auto divide-y divide-[var(--border-default)]">
-                {notifications.map((n) => (
-                  <div key={n.id} className={`px-4 py-3 ${n.unread ? 'bg-[var(--brand-subtle)]/40' : ''}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] font-semibold">{n.title}</span>
-                      <span className="text-[11px] text-[var(--text-muted)] shrink-0">{n.time}</span>
-                    </div>
-                    <p className="text-[12px] text-[var(--text-secondary)] mt-0.5">{n.message}</p>
+                {notifications.length === 0 ? (
+                  <div className="px-4 py-6 text-center text-xs text-[var(--text-muted)]">
+                    No notifications yet
                   </div>
-                ))}
+                ) : (
+                  notifications.map((n) => (
+                    <div key={n.id} className={`px-4 py-3 ${n.unread ? 'bg-[var(--brand-subtle)]/40' : ''}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[13px] font-semibold">{n.title}</span>
+                        <span className="text-[11px] text-[var(--text-muted)] shrink-0">{n.time}</span>
+                      </div>
+                      <p className="text-[12px] text-[var(--text-secondary)] mt-0.5">{n.message}</p>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}

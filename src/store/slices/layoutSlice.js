@@ -1,4 +1,4 @@
-import { createSlice } from '@reduxjs/toolkit';
+import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import {
   layoutTypes,
   layoutModeTypes,
@@ -7,6 +7,72 @@ import {
   leftSidebarTypes,
   leftSideBarThemeTypes,
 } from '../../common/data/layoutConstants';
+import {
+  apiGetWorkspaces,
+  apiGetNotifications,
+  apiMarkAllNotificationsRead,
+  apiAdminSearch,
+} from '../../helpers/fakebackend_helper';
+import { extractList, getErrorMessage } from '../../helpers/normalize';
+
+export const fetchWorkspaces = createAsyncThunk(
+  'layout/fetchWorkspaces',
+  async (_, { rejectWithValue }) => {
+    try {
+      const res = await apiGetWorkspaces();
+      const list = extractList(res, ['workspaces', 'tenants']);
+      return list.map((w) => (typeof w === 'string' ? w : w.name || w.title || w.id)).filter(Boolean);
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to load workspaces'));
+    }
+  }
+);
+
+export const fetchNotifications = createAsyncThunk(
+  'layout/fetchNotifications',
+  async (_, { rejectWithValue }) => {
+    try {
+      const res = await apiGetNotifications();
+      const list = extractList(res, ['notifications']);
+      return {
+        notifications: list.map((n) => ({
+          id: n.id || n._id,
+          title: n.title || 'Notification',
+          message: n.message || n.body || '',
+          time: n.time || n.createdAt || '',
+          unread: Boolean(n.unread ?? !n.read),
+        })),
+        unreadCount: res?.unreadCount ?? res?.data?.unreadCount ?? null,
+      };
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to load notifications'));
+    }
+  }
+);
+
+export const markAllNotificationsReadAsync = createAsyncThunk(
+  'layout/markAllNotificationsRead',
+  async (_, { rejectWithValue }) => {
+    try {
+      await apiMarkAllNotificationsRead();
+      return true;
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to mark notifications read'));
+    }
+  }
+);
+
+export const runAdminSearch = createAsyncThunk(
+  'layout/runAdminSearch',
+  async (q, { rejectWithValue }) => {
+    try {
+      if (!q || !q.trim()) return null;
+      return await apiAdminSearch(q.trim());
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Search failed'));
+    }
+  }
+);
 
 const initialState = {
   layoutType: layoutTypes.VERTICAL,
@@ -20,31 +86,11 @@ const initialState = {
   mobileMenuOpen: false,
   direction: 'ltr',
   lang: 'en',
-  activeTenant: 'INFLIQ Global',
-  tenantsList: ['INFLIQ Global', 'Creator Studio EU', 'Pulse APAC', 'Enterprise Media'],
-  notifications: [
-    {
-      id: 'n-1',
-      title: 'Creator verification request',
-      message: 'Aarav Mehta (@aarav.creates) submitted ID verification.',
-      time: '3 min ago',
-      unread: true,
-    },
-    {
-      id: 'n-2',
-      title: 'Flagged Vision stream',
-      message: 'Automated AI Guard flagged 1 live room for review.',
-      time: '18 min ago',
-      unread: true,
-    },
-    {
-      id: 'n-3',
-      title: 'Enterprise plan renewal',
-      message: 'Quantum Builders renewed Brand Studio annual plan ($1,188).',
-      time: '1 hour ago',
-      unread: false,
-    },
-  ],
+  activeTenant: '',
+  tenantsList: [],
+  notifications: [],
+  unreadCount: 0,
+  searchResults: null,
 };
 
 const layoutSlice = createSlice({
@@ -99,7 +145,33 @@ const layoutSlice = createSlice({
       state.notifications.forEach((n) => {
         n.unread = false;
       });
+      state.unreadCount = 0;
     },
+  },
+  extraReducers: (builder) => {
+    builder
+      .addCase(fetchWorkspaces.fulfilled, (state, action) => {
+        state.tenantsList = action.payload;
+        if (action.payload.length > 0 && !action.payload.includes(state.activeTenant)) {
+          state.activeTenant = action.payload[0];
+        }
+      })
+      .addCase(fetchNotifications.fulfilled, (state, action) => {
+        state.notifications = action.payload.notifications;
+        state.unreadCount =
+          action.payload.unreadCount !== null
+            ? action.payload.unreadCount
+            : action.payload.notifications.filter((n) => n.unread).length;
+      })
+      .addCase(markAllNotificationsReadAsync.fulfilled, (state) => {
+        state.notifications.forEach((n) => {
+          n.unread = false;
+        });
+        state.unreadCount = 0;
+      })
+      .addCase(runAdminSearch.fulfilled, (state, action) => {
+        state.searchResults = action.payload;
+      });
   },
 });
 

@@ -1,17 +1,26 @@
 import { useState, useEffect } from 'react';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import Footer from '../Common/Footer';
 import RightSidebar from '../Common/RightSidebar';
 import { layoutWidthTypes, layoutModeTypes } from '../../common/data/layoutConstants';
+import { fetchAdminProfile } from '../../store/slices/authSlice';
+import { fetchWorkspaces, fetchNotifications } from '../../store/slices/layoutSlice';
 
 export default function VerticalLayout() {
+  const dispatch = useDispatch();
   const [searchQuery, setSearchQuery] = useState('');
   const { layoutModeType, layoutWidth, direction, isPreloader } = useSelector(
     (state) => state.layout
   );
+
+  useEffect(() => {
+    dispatch(fetchAdminProfile());
+    dispatch(fetchWorkspaces());
+    dispatch(fetchNotifications());
+  }, [dispatch]);
 
   useEffect(() => {
     const root = document.documentElement;

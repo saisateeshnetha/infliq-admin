@@ -2,178 +2,180 @@ import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import {
   apiGetUsers,
   apiCreateUser,
-  apiUpdateUser,
+  apiUpdateUserStatus,
+  apiToggleUserVerification,
   apiDeleteUser,
+  apiGetVerificationRequests,
+  apiReviewVerificationRequest,
 } from '../../helpers/fakebackend_helper';
+import { extractItem, extractList, getErrorMessage } from '../../helpers/normalize';
 
-export const fetchUsers = createAsyncThunk('users/fetchUsers', async () => {
-  return await apiGetUsers();
-});
+function normalizeUser(u = {}) {
+  const statusRaw = String(u.status || 'Active');
+  const status = statusRaw.charAt(0).toUpperCase() + statusRaw.slice(1);
+  return {
+    ...u,
+    id: u.id || u._id,
+    name: u.name || u.fullName || u.username || 'Creator',
+    handle: u.handle || (u.username ? `@${String(u.username).replace(/^@/, '')}` : ''),
+    email: u.email || '',
+    role: u.role || 'Creator',
+    plan: u.plan || 'Starter',
+    followers: u.followers ?? u.followersCount ?? 0,
+    engagement: u.engagement ?? '0%',
+    verified: Boolean(u.verified ?? u.isVerified),
+    status,
+    region: u.region || u.location || '',
+  };
+}
 
-export const createUserAsync = createAsyncThunk('users/createUser', async (payload) => {
-  return await apiCreateUser(payload);
-});
+export const fetchUsers = createAsyncThunk(
+  'users/fetchUsers',
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      const res = await apiGetUsers(params);
+      return extractList(res, ['users', 'creators']).map(normalizeUser);
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to fetch users'));
+    }
+  }
+);
 
-export const updateUserAsync = createAsyncThunk('users/updateUser', async ({ id, data }) => {
-  return await apiUpdateUser(id, data);
-});
+export const createUserAsync = createAsyncThunk(
+  'users/createUser',
+  async (payload, { rejectWithValue }) => {
+    try {
+      const res = await apiCreateUser(payload);
+      return normalizeUser(extractItem(res, ['user', 'creator']));
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to create user'));
+    }
+  }
+);
 
-export const deleteUserAsync = createAsyncThunk('users/deleteUser', async (id) => {
-  await apiDeleteUser(id);
-  return id;
-});
+export const updateUserStatusAsync = createAsyncThunk(
+  'users/updateUserStatus',
+  async ({ id, status }, { rejectWithValue }) => {
+    try {
+      const normalized = String(status).toLowerCase();
+      const res = await apiUpdateUserStatus(id, normalized);
+      const updated = extractItem(res, ['user', 'creator']);
+      return updated?.id || updated?._id ? normalizeUser(updated) : { id, status };
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to update user status'));
+    }
+  }
+);
+
+export const toggleUserVerificationAsync = createAsyncThunk(
+  'users/toggleUserVerification',
+  async ({ id, verified }, { rejectWithValue }) => {
+    try {
+      const res = await apiToggleUserVerification(id, { verified });
+      const updated = extractItem(res, ['user', 'creator']);
+      return updated?.id || updated?._id ? normalizeUser(updated) : { id, verified };
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to update verification'));
+    }
+  }
+);
+
+export const deleteUserAsync = createAsyncThunk(
+  'users/deleteUser',
+  async (id, { rejectWithValue }) => {
+    try {
+      await apiDeleteUser(id);
+      return id;
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to delete user'));
+    }
+  }
+);
+
+export const fetchVerificationRequests = createAsyncThunk(
+  'users/fetchVerificationRequests',
+  async (_, { rejectWithValue }) => {
+    try {
+      const res = await apiGetVerificationRequests();
+      return extractList(res, ['requests', 'verificationRequests']);
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to load verification requests'));
+    }
+  }
+);
+
+export const reviewVerificationRequestAsync = createAsyncThunk(
+  'users/reviewVerificationRequest',
+  async ({ id, action, status, reason }, { rejectWithValue }) => {
+    try {
+      await apiReviewVerificationRequest(id, { action, status, reason });
+      return { id, action: action || status };
+    } catch (err) {
+      return rejectWithValue(getErrorMessage(err, 'Failed to review verification request'));
+    }
+  }
+);
 
 const initialState = {
-  items: [
-    {
-      id: 'USR-1042',
-      name: 'Daniel Vance',
-      handle: '@daniel.v',
-      email: 'daniel@infliq.app',
-      role: 'Creator',
-      plan: 'Creator Pro',
-      followers: '148.2K',
-      engagement: '6.8%',
-      verified: true,
-      status: 'Active',
-      joined: '2026-02-14',
-      region: 'London, UK',
-    },
-    {
-      id: 'USR-1043',
-      name: 'Rizwana Khan',
-      handle: '@rizwana.studio',
-      email: 'rizwana@infliq.app',
-      role: 'Creator',
-      plan: 'Brand Studio',
-      followers: '312.5K',
-      engagement: '8.4%',
-      verified: true,
-      status: 'Active',
-      joined: '2026-01-22',
-      region: 'Dubai, UAE',
-    },
-    {
-      id: 'USR-1044',
-      name: 'Aarav Mehta',
-      handle: '@aarav.creates',
-      email: 'aarav.m@infliq.app',
-      role: 'Creator',
-      plan: 'Starter',
-      followers: '42.9K',
-      engagement: '5.1%',
-      verified: false,
-      status: 'Pending',
-      joined: '2026-09-04',
-      region: 'Mumbai, IN',
-    },
-    {
-      id: 'USR-1045',
-      name: 'Elena Rostova',
-      handle: '@elena.vision',
-      email: 'elena@infliq.app',
-      role: 'Community Lead',
-      plan: 'Enterprise',
-      followers: '520.0K',
-      engagement: '9.2%',
-      verified: true,
-      status: 'Active',
-      joined: '2025-11-18',
-      region: 'Berlin, DE',
-    },
-    {
-      id: 'USR-1046',
-      name: 'Marcus Chen',
-      handle: '@marcus.pulse',
-      email: 'marcus.c@infliq.app',
-      role: 'Member',
-      plan: 'Starter',
-      followers: '8.4K',
-      engagement: '3.2%',
-      verified: false,
-      status: 'Suspended',
-      joined: '2026-07-11',
-      region: 'Singapore, SG',
-    },
-    {
-      id: 'USR-1047',
-      name: 'Sofia Alvarez',
-      handle: '@sofia.reels',
-      email: 'sofia@infliq.app',
-      role: 'Creator',
-      plan: 'Creator Pro',
-      followers: '96.1K',
-      engagement: '7.1%',
-      verified: true,
-      status: 'Active',
-      joined: '2026-04-29',
-      region: 'Madrid, ES',
-    },
-  ],
+  items: [],
+  verificationRequests: [],
   loading: false,
+  error: null,
 };
 
 const usersSlice = createSlice({
   name: 'users',
   initialState,
   reducers: {
-    toggleVerifyUser(state, action) {
-      const user = state.items.find((u) => u.id === action.payload);
-      if (user) {
-        user.verified = !user.verified;
-        if (user.status === 'Pending' && user.verified) {
-          user.status = 'Active';
-        }
-        apiUpdateUser(user.id, { verified: user.verified, status: user.status }).catch(() => {});
-      }
-    },
-    updateUserStatus(state, action) {
-      const { id, status } = action.payload;
-      const user = state.items.find((u) => u.id === id);
-      if (user) {
-        user.status = status;
-        apiUpdateUser(id, { status }).catch(() => {});
-      }
-    },
-    addUser(state, action) {
-      const created = {
-        id: `USR-${Math.floor(1050 + Math.random() * 900)}`,
-        followers: '0',
-        engagement: '0.0%',
-        verified: false,
-        status: 'Active',
-        joined: new Date().toISOString().slice(0, 10),
-        ...action.payload,
-      };
-      state.items.unshift(created);
-      apiCreateUser(action.payload).catch(() => {});
-    },
-    deleteUser(state, action) {
-      state.items = state.items.filter((u) => u.id !== action.payload);
-      apiDeleteUser(action.payload).catch(() => {});
+    clearUsersError(state) {
+      state.error = null;
     },
   },
   extraReducers: (builder) => {
     builder
       .addCase(fetchUsers.pending, (state) => {
         state.loading = true;
+        state.error = null;
       })
       .addCase(fetchUsers.fulfilled, (state, action) => {
         state.loading = false;
         state.items = action.payload;
       })
+      .addCase(fetchUsers.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
       .addCase(createUserAsync.fulfilled, (state, action) => {
         state.items.unshift(action.payload);
       })
-      .addCase(updateUserAsync.fulfilled, (state, action) => {
+      .addCase(createUserAsync.rejected, (state, action) => {
+        state.error = action.payload;
+      })
+      .addCase(updateUserStatusAsync.fulfilled, (state, action) => {
         const idx = state.items.findIndex((u) => u.id === action.payload.id);
-        if (idx !== -1) state.items[idx] = action.payload;
+        if (idx !== -1) {
+          state.items[idx] = { ...state.items[idx], ...action.payload };
+        }
+      })
+      .addCase(toggleUserVerificationAsync.fulfilled, (state, action) => {
+        const idx = state.items.findIndex((u) => u.id === action.payload.id);
+        if (idx !== -1) {
+          state.items[idx] = { ...state.items[idx], ...action.payload };
+        }
       })
       .addCase(deleteUserAsync.fulfilled, (state, action) => {
         state.items = state.items.filter((u) => u.id !== action.payload);
+      })
+      .addCase(fetchVerificationRequests.fulfilled, (state, action) => {
+        state.verificationRequests = action.payload;
+      })
+      .addCase(reviewVerificationRequestAsync.fulfilled, (state, action) => {
+        state.verificationRequests = state.verificationRequests.filter(
+          (r) => (r.id || r._id) !== action.payload.id
+        );
       });
   },
 });
 
-export const { toggleVerifyUser, updateUserStatus, addUser, deleteUser } = usersSlice.actions;
+export const { clearUsersError } = usersSlice.actions;
 export default usersSlice.reducer;
