@@ -22,7 +22,7 @@ export default function InvoicesPage() {
     const matchesQuery =
       !q ||
       String(inv.customer).toLowerCase().includes(q) ||
-      String(inv.id).toLowerCase().includes(q) ||
+      String(inv.code).toLowerCase().includes(q) ||
       String(inv.plan).toLowerCase().includes(q);
     return matchesStatus && matchesQuery;
   });
@@ -86,7 +86,7 @@ export default function InvoicesPage() {
               ) : (
                 filtered.map((inv) => (
                   <tr key={inv.id} className="hover:bg-[var(--surface-subtle)]/50 transition-colors">
-                    <td className="py-3 px-4 font-semibold text-[var(--text-primary)]">{inv.id}</td>
+                    <td className="py-3 px-4 font-semibold text-[var(--text-primary)]">{inv.code}</td>
                     <td className="py-3 px-4 text-[var(--text-primary)]">{inv.customer}</td>
                     <td className="py-3 px-4 text-[var(--text-secondary)]">{inv.plan}</td>
                     <td className="py-3 px-4 text-[var(--text-muted)]">{inv.date}</td>

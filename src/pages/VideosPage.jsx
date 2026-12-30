@@ -49,12 +49,13 @@ export default function VideosPage() {
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <span
                     className={`px-2.5 py-0.5 rounded-[8px] text-[11px] font-semibold ${
-                      video.type === 'Shorts'
+                      video.type !== 'Vision'
                         ? 'bg-[var(--brand-subtle)] text-[#5f03ff] dark:text-[#a78bfa]'
                         : 'bg-sky-500/10 text-sky-500'
                     }`}
                   >
-                    {video.type} • {video.duration}
+                    {video.type}
+                    {video.duration ? ` • ${video.duration}` : ''}
                   </span>
                   <button
                     type="button"
@@ -101,7 +102,7 @@ export default function VideosPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      dispatch(updateVideoAsync({ id: video.id, data: { reviewStatus: 'Approved' } }))
+                      dispatch(updateVideoAsync({ id: video.id, data: { reviewStatus: 'approved' } }))
                     }
                     className="p-1.5 rounded-[8px] hover:bg-emerald-500/10 text-emerald-500"
                     title="Approve"
@@ -111,7 +112,7 @@ export default function VideosPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      dispatch(updateVideoAsync({ id: video.id, data: { reviewStatus: 'Rejected' } }))
+                      dispatch(updateVideoAsync({ id: video.id, data: { reviewStatus: 'rejected' } }))
                     }
                     className="p-1.5 rounded-[8px] hover:bg-rose-500/10 text-rose-500"
                     title="Reject"

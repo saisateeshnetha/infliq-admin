@@ -3,10 +3,8 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Link, useOutletContext } from 'react-router-dom';
 import {
   Users,
-  Eye,
-  DollarSign,
+  Flag,
   ArrowUpRight,
-  TrendingUp,
   Radio,
   ShieldAlert,
   CheckCircle2,
@@ -14,7 +12,8 @@ import {
   Loader2,
 } from 'lucide-react';
 import Breadcrumb from '../components/Common/Breadcrumb';
-import { fetchDashboard } from '../store/slices/saasSlice';
+import { formatDateTime, formatMoney } from '../helpers/normalize';
+import { fetchDashboard, normalizeInvoice } from '../store/slices/saasSlice';
 
 export default function DashboardPage() {
   const dispatch = useDispatch();
@@ -37,30 +36,24 @@ export default function DashboardPage() {
     : Array.isArray(dashboard?.chart)
     ? dashboard.chart
     : [];
-  const activities = Array.isArray(dashboard?.activity)
-    ? dashboard.activity
-    : Array.isArray(dashboard?.recentActivity)
-    ? dashboard.recentActivity
-    : [];
+  const activities = Array.isArray(dashboard?.platformActivity) ? dashboard.platformActivity : [];
   const topCities = Array.isArray(dashboard?.topCities) ? dashboard.topCities : [];
   const trafficSources = Array.isArray(dashboard?.trafficSources) ? dashboard.trafficSources : [];
   const latestTransactions = Array.isArray(dashboard?.latestTransactions)
-    ? dashboard.latestTransactions
-    : Array.isArray(dashboard?.transactions)
-    ? dashboard.transactions
+    ? dashboard.latestTransactions.map(normalizeInvoice)
     : [];
 
   const q = searchQuery.toLowerCase();
   const filteredInvoices = latestTransactions.filter((inv) => {
     if (!q) return true;
-    const customer = String(inv.customer || inv.tenant || '').toLowerCase();
-    const id = String(inv.id || '').toLowerCase();
+    const customer = String(inv.customer).toLowerCase();
+    const id = String(inv.code || '').toLowerCase();
     return customer.includes(q) || id.includes(q);
   });
 
   const maxBarTotal = Math.max(
     1,
-    ...bars.map((b) => (Number(b.feed) || 0) + (Number(b.video) || 0) + (Number(b.saas) || 0))
+    ...bars.map((b) => (Number(b.feed) || 0) + (Number(b.videos) || 0) + (Number(b.subscriptions) || 0))
   );
 
   const goalPct = Number(kpis.revenueGoalPercent ?? kpis.goalPercent ?? 0);
@@ -96,23 +89,23 @@ export default function DashboardPage() {
               <div className="mt-5 flex items-center justify-between text-xs">
                 <div>
                   <span className="text-white/75 block">Creators</span>
-                  <strong className="text-base">{kpis.creatorsCount ?? kpis.activeCreators ?? '—'}</strong>
+                  <strong className="text-base">{kpis.activeCreators ?? '—'}</strong>
                 </div>
                 <div>
                   <span className="text-white/75 block">Monthly Revenue</span>
-                  <strong className="text-base">{kpis.monthlyRevenue ?? kpis.mrr ?? '—'}</strong>
+                  <strong className="text-base">{formatMoney(kpis.monthlyRevenue)}</strong>
                 </div>
                 <div>
                   <span className="text-white/75 block">Live Rooms</span>
                   <strong className="text-base text-emerald-300">
-                    {kpis.liveRooms ?? kpis.activeLiveStreams ?? 0} Live
+                    {kpis.liveRoomsCount ?? 0} Live
                   </strong>
                 </div>
               </div>
             </div>
             <div className="p-5 flex items-center justify-between">
               <span className="text-xs text-[var(--text-secondary)]">
-                {adminUser?.lastLogin ? `Last login: ${adminUser.lastLogin}` : 'Session active'}
+                {adminUser?.lastLogin ? `Last login: ${formatDateTime(adminUser.lastLogin)}` : 'Session active'}
               </span>
               <Link
                 to="/settings"
@@ -127,13 +120,7 @@ export default function DashboardPage() {
             <h3 className="text-[15px] font-bold mb-3">Monthly Revenue</h3>
             <div className="flex items-center justify-between gap-4">
               <div>
-                <div className="text-2xl font-bold">{kpis.monthlyRevenue ?? kpis.mrr ?? '—'}</div>
-                <div className="flex items-center gap-1.5 mt-1.5 text-xs">
-                  <span className="inline-flex items-center gap-0.5 text-emerald-500 font-semibold">
-                    {kpis.revenueGrowth ?? '0%'} <TrendingUp className="w-3.5 h-3.5" />
-                  </span>
-                  <span className="text-[var(--text-muted)]">vs last month</span>
-                </div>
+                <div className="text-2xl font-bold">{formatMoney(kpis.monthlyRevenue)}</div>
                 <Link
                   to="/billing/plans"
                   className="inline-flex items-center gap-1 mt-4 px-3.5 py-1.5 infliq-btn-primary text-xs font-semibold"
@@ -170,11 +157,8 @@ export default function DashboardPage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
             <div className="infliq-card p-5 flex items-center justify-between">
               <div>
-                <p className="text-xs font-medium text-[var(--text-muted)]">Active Creators</p>
-                <h4 className="text-xl font-bold mt-1">{kpis.activeCreators ?? '—'}</h4>
-                <span className="text-[11.5px] text-emerald-500 font-semibold">
-                  {kpis.creatorsGrowth ?? ''}
-                </span>
+                <p className="text-xs font-medium text-[var(--text-muted)]">Total Users</p>
+                <h4 className="text-xl font-bold mt-1">{kpis.totalUsers ?? '—'}</h4>
               </div>
               <div className="w-11 h-11 infliq-icon-badge">
                 <Users className="w-5 h-5" />
@@ -183,27 +167,21 @@ export default function DashboardPage() {
 
             <div className="infliq-card p-5 flex items-center justify-between">
               <div>
-                <p className="text-xs font-medium text-[var(--text-muted)]">Shorts &amp; Vision Views</p>
-                <h4 className="text-xl font-bold mt-1">{kpis.videoViews ?? kpis.totalViews ?? '—'}</h4>
-                <span className="text-[11.5px] text-emerald-500 font-semibold">
-                  {kpis.viewsGrowth ?? ''}
-                </span>
+                <p className="text-xs font-medium text-[var(--text-muted)]">Open Reports</p>
+                <h4 className="text-xl font-bold mt-1">{kpis.openReportsCount ?? '—'}</h4>
               </div>
               <div className="w-11 h-11 infliq-icon-badge">
-                <Eye className="w-5 h-5" />
+                <ShieldAlert className="w-5 h-5" />
               </div>
             </div>
 
             <div className="infliq-card p-5 flex items-center justify-between">
               <div>
-                <p className="text-xs font-medium text-[var(--text-muted)]">Avg. Creator Payout</p>
-                <h4 className="text-xl font-bold mt-1">{kpis.avgPayout ?? '—'}</h4>
-                <span className="text-[11.5px] text-amber-500 font-semibold">
-                  {kpis.payoutGrowth ?? ''}
-                </span>
+                <p className="text-xs font-medium text-[var(--text-muted)]">Flagged Posts</p>
+                <h4 className="text-xl font-bold mt-1">{kpis.flaggedPostsCount ?? '—'}</h4>
               </div>
               <div className="w-11 h-11 infliq-icon-badge">
-                <DollarSign className="w-5 h-5" />
+                <Flag className="w-5 h-5" />
               </div>
             </div>
           </div>
@@ -247,8 +225,8 @@ export default function DashboardPage() {
                 <div className="h-56 flex items-end justify-between gap-2 sm:gap-3 pt-4 border-b border-[var(--border-default)] pb-2">
                   {bars.map((bar) => {
                     const feedH = Math.round(((Number(bar.feed) || 0) / maxBarTotal) * 100);
-                    const videoH = Math.round(((Number(bar.video) || 0) / maxBarTotal) * 100);
-                    const saasH = Math.round(((Number(bar.saas) || 0) / maxBarTotal) * 100);
+                    const videoH = Math.round(((Number(bar.videos) || 0) / maxBarTotal) * 100);
+                    const saasH = Math.round(((Number(bar.subscriptions) || 0) / maxBarTotal) * 100);
                     return (
                       <div key={bar.label} className="flex-1 flex flex-col items-center h-full justify-end">
                         <div className="w-full max-w-[22px] flex flex-col-reverse rounded-t-md overflow-hidden h-full justify-start">
@@ -290,7 +268,7 @@ export default function DashboardPage() {
                   ) : (
                     <CheckCircle2 className="w-4 h-4 text-[#5f03ff] absolute -start-[25px] top-0.5 bg-[var(--surface-raised)]" />
                   )}
-                  <div className="text-[11px] text-[var(--text-muted)]">{act.time || act.createdAt}</div>
+                  <div className="text-[11px] text-[var(--text-muted)]">{act.time || formatDateTime(act.createdAt || act.created_at)}</div>
                   <p className="text-[13px] font-medium">{act.message || act.title}</p>
                 </div>
               ))}
@@ -313,13 +291,13 @@ export default function DashboardPage() {
                     <div>
                       <div className="text-[13px] font-semibold">{row.city}</div>
                       <div className="text-[11.5px] text-[var(--text-muted)]">
-                        {row.users ?? row.creators ?? 0} creators
+                        {row.creators ?? 0} creators
                       </div>
                     </div>
                   </div>
-                  {row.growth && (
+                  {row.growthPercent != null && (
                     <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-500">
-                      {row.growth}
+                      {row.growthPercent}%
                     </span>
                   )}
                 </div>
@@ -338,9 +316,9 @@ export default function DashboardPage() {
                 const pct = parseFloat(String(item.percent ?? item.value ?? 0)) || 0;
                 const colors = ['bg-[#5f03ff]', 'bg-emerald-500', 'bg-amber-500', 'bg-sky-500'];
                 return (
-                  <div key={item.name}>
+                  <div key={item.module}>
                     <div className="flex items-center justify-between text-xs mb-1.5">
-                      <span className="font-medium">{item.name}</span>
+                      <span className="font-medium">{item.module}</span>
                       <span className="text-[var(--text-muted)]">{item.value ?? `${pct}%`}</span>
                     </div>
                     <div className="h-2 rounded-full bg-[var(--surface-subtle)] overflow-hidden">
@@ -388,8 +366,8 @@ export default function DashboardPage() {
               ) : (
                 filteredInvoices.map((inv) => (
                   <tr key={inv.id} className="hover:bg-[var(--surface-subtle)]/50 transition-colors">
-                    <td className="py-3 px-4 font-semibold">{inv.id}</td>
-                    <td className="py-3 px-4">{inv.customer || inv.tenant}</td>
+                    <td className="py-3 px-4 font-semibold">{inv.code}</td>
+                    <td className="py-3 px-4">{inv.customer}</td>
                     <td className="py-3 px-4 text-[var(--text-muted)]">{inv.date}</td>
                     <td className="py-3 px-4 font-semibold">{inv.amount}</td>
                     <td className="py-3 px-4">

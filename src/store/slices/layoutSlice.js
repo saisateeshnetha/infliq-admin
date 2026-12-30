@@ -13,7 +13,7 @@ import {
   apiMarkAllNotificationsRead,
   apiAdminSearch,
 } from '../../helpers/fakebackend_helper';
-import { extractList, getErrorMessage } from '../../helpers/normalize';
+import { extractList, formatDateTime, getErrorMessage } from '../../helpers/normalize';
 
 export const fetchWorkspaces = createAsyncThunk(
   'layout/fetchWorkspaces',
@@ -39,8 +39,8 @@ export const fetchNotifications = createAsyncThunk(
           id: n.id || n._id,
           title: n.title || 'Notification',
           message: n.message || n.body || '',
-          time: n.time || n.createdAt || '',
-          unread: Boolean(n.unread ?? !n.read),
+          time: formatDateTime(n.created_at || n.createdAt),
+          unread: !(n.is_read ?? n.isRead ?? false),
         })),
         unreadCount: res?.unreadCount ?? res?.data?.unreadCount ?? null,
       };

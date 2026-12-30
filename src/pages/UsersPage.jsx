@@ -25,7 +25,6 @@ export default function UsersPage() {
     name: '',
     handle: '',
     email: '',
-    role: 'Creator',
     plan: 'Creator Pro',
     region: '',
   });
@@ -50,17 +49,25 @@ export default function UsersPage() {
   const handleAdd = async (e) => {
     e.preventDefault();
     if (!form.name.trim() || !form.email.trim()) return;
-    const res = await dispatch(createUserAsync(form));
+    const res = await dispatch(
+      createUserAsync({
+        name: form.name.trim(),
+        username: form.handle.trim().replace(/^@/, ''),
+        email: form.email.trim(),
+        plan: form.plan,
+        region: form.region.trim(),
+      })
+    );
     if (createUserAsync.fulfilled.match(res)) {
       setForm({
         name: '',
         handle: '',
         email: '',
-        role: 'Creator',
         plan: 'Creator Pro',
         region: '',
       });
       setShowAddModal(false);
+      dispatch(fetchUsers()); // the create response has no id
     }
   };
 
@@ -103,7 +110,7 @@ export default function UsersPage() {
         <div className="infliq-card p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
             <div className="flex flex-wrap items-center gap-2">
-              {['All', 'Active', 'Pending', 'Suspended', 'Banned'].map((tab) => (
+              {['All', 'Active', 'Pending', 'Suspended', 'Banned', 'Deleted'].map((tab) => (
                 <button
                   key={tab}
                   type="button"
@@ -153,7 +160,7 @@ export default function UsersPage() {
                 ) : filtered.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-xs text-[var(--text-muted)]">
-                      No creators found.
+                      {error ? 'Could not load creators.' : 'No creators found.'}
                     </td>
                   </tr>
                 ) : (
@@ -169,7 +176,7 @@ export default function UsersPage() {
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <div className="text-[var(--text-primary)] font-medium">{user.role}</div>
+                        <div className="text-[var(--text-primary)] font-medium">{user.role || '—'}</div>
                         <div className="text-[11.5px] text-[#5f03ff] dark:text-[#a78bfa]">{user.plan}</div>
                       </td>
                       <td className="py-3 px-4 font-medium text-[var(--text-primary)]">{user.followers}</td>
@@ -177,10 +184,11 @@ export default function UsersPage() {
                       <td className="py-3 px-4">
                         <button
                           type="button"
+                          disabled={user.status === 'Deleted'}
                           onClick={() =>
                             dispatch(toggleUserVerificationAsync({ id: user.id, verified: !user.verified }))
                           }
-                          className={`px-2.5 py-1 rounded-[8px] text-[11.5px] font-medium transition-colors ${
+                          className={`px-2.5 py-1 rounded-[8px] text-[11.5px] font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none ${
                             user.verified
                               ? 'bg-[var(--brand-subtle)] text-[#5f03ff] dark:text-[#a78bfa]'
                               : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -205,28 +213,30 @@ export default function UsersPage() {
                       <td className="py-3 px-4 text-end space-x-1.5">
                         <button
                           type="button"
+                          disabled={user.status === 'Deleted'}
                           onClick={() =>
                             dispatch(
                               updateUserStatusAsync({
                                 id: user.id,
-                                status: user.status === 'Suspended' ? 'Active' : 'Suspended',
+                                status: user.status === 'Active' ? 'Suspended' : 'Active',
                               })
                             )
                           }
-                          title={user.status === 'Suspended' ? 'Activate' : 'Suspend'}
-                          className="p-1.5 rounded-[8px] hover:bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-amber-500"
+                          title={user.status === 'Active' ? 'Suspend' : 'Activate'}
+                          className="p-1.5 rounded-[8px] hover:bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-amber-500 disabled:opacity-40 disabled:pointer-events-none"
                         >
-                          {user.status === 'Suspended' ? (
-                            <CheckCircle className="w-4 h-4 text-emerald-500" />
-                          ) : (
+                          {user.status === 'Active' ? (
                             <ShieldBan className="w-4 h-4" />
+                          ) : (
+                            <CheckCircle className="w-4 h-4 text-emerald-500" />
                           )}
                         </button>
                         <button
                           type="button"
+                          disabled={user.status === 'Deleted'}
                           onClick={() => dispatch(deleteUserAsync(user.id))}
                           title="Delete user"
-                          className="p-1.5 rounded-[8px] hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-rose-500"
+                          className="p-1.5 rounded-[8px] hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-rose-500 disabled:opacity-40 disabled:pointer-events-none"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -253,7 +263,7 @@ export default function UsersPage() {
                   <div key={reqId} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <div className="font-semibold text-[13.5px]">
-                        {req.name || req.user?.name || req.username || 'Creator'}
+                        {req.full_name || req.name || req.user?.name || req.username || 'Creator'}
                       </div>
                       <div className="text-xs text-[var(--text-muted)]">
                         {req.category || req.reason || req.email || reqId}
@@ -263,7 +273,7 @@ export default function UsersPage() {
                       <button
                         type="button"
                         onClick={() =>
-                          dispatch(reviewVerificationRequestAsync({ id: reqId, action: 'approve', status: 'approved' }))
+                          dispatch(reviewVerificationRequestAsync({ id: reqId, status: 'approved' }))
                         }
                         className="px-3 py-1.5 rounded-[8px] bg-emerald-500/10 text-emerald-500 text-xs font-semibold hover:bg-emerald-500/20"
                       >
@@ -272,7 +282,7 @@ export default function UsersPage() {
                       <button
                         type="button"
                         onClick={() =>
-                          dispatch(reviewVerificationRequestAsync({ id: reqId, action: 'reject', status: 'rejected' }))
+                          dispatch(reviewVerificationRequestAsync({ id: reqId, status: 'rejected' }))
                         }
                         className="px-3 py-1.5 rounded-[8px] bg-rose-500/10 text-rose-500 text-xs font-semibold hover:bg-rose-500/20"
                       >
@@ -322,16 +332,7 @@ export default function UsersPage() {
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
                 className="w-full px-3.5 py-2.5 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-[13px] focus:border-[#5f03ff] focus:outline-none"
               />
-              <div className="grid grid-cols-2 gap-3">
-                <select
-                  value={form.role}
-                  onChange={(e) => setForm({ ...form, role: e.target.value })}
-                  className="w-full px-3 py-2.5 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-[13px]"
-                >
-                  <option value="Creator">Creator</option>
-                  <option value="Community Lead">Community Lead</option>
-                  <option value="Member">Member</option>
-                </select>
+              <div>
                 <select
                   value={form.plan}
                   onChange={(e) => setForm({ ...form, plan: e.target.value })}

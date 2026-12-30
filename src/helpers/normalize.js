@@ -20,6 +20,32 @@ export function extractItem(res, keys = []) {
   return res;
 }
 
+// 'in_review' -> 'In review'
+export function titleCase(value = '') {
+  const text = String(value || '').replace(/_/g, ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// Amounts are in US dollars; whole amounts are shown without decimals
+export function formatMoney(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return value;
+  return amount.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+  });
+}
+
+export function formatDateTime(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? String(value)
+    : date.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 export function getInitials(name = '') {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'AD';

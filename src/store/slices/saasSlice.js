@@ -9,32 +9,38 @@ import {
   apiUpdateFeatureFlag,
   apiGetAuditLogs,
 } from '../../helpers/fakebackend_helper';
-import { extractItem, extractList, getErrorMessage } from '../../helpers/normalize';
+import {
+  extractItem,
+  extractList,
+  formatMoney,
+  getErrorMessage,
+  titleCase,
+} from '../../helpers/normalize';
 
 function normalizePlan(p = {}) {
   return {
     ...p,
     id: p.id || p._id,
     name: p.name || 'Plan',
-    price: p.price ?? '$0',
-    period: p.period || '/month',
-    subscribers: p.subscribers ?? 0,
-    mrr: p.mrr ?? '$0',
+    priceMonthly: p.price_monthly ?? p.priceMonthly ?? 0,
+    period: '/month',
+    subscribers: p.subscribers_count ?? p.subscribersCount ?? 0,
     features: Array.isArray(p.features) ? p.features : [],
-    highlight: Boolean(p.highlight || p.popular),
+    highlight: Boolean(p.is_popular ?? p.isPopular),
   };
 }
 
-function normalizeInvoice(inv = {}) {
-  const statusRaw = String(inv.status || 'Paid');
+export function normalizeInvoice(inv = {}) {
+  const cents = inv.amount_cents ?? inv.amountCents;
   return {
     ...inv,
     id: inv.id || inv._id,
-    customer: inv.customer || inv.tenant || inv.userName || 'Creator',
-    plan: inv.plan || inv.planName || 'Plan',
-    date: inv.date || (inv.createdAt ? String(inv.createdAt).slice(0, 10) : ''),
-    amount: inv.amount ?? '$0.00',
-    status: statusRaw.charAt(0).toUpperCase() + statusRaw.slice(1),
+    code: inv.invoice_code || inv.invoiceCode || inv.id,
+    customer: inv.customer_name || inv.customerName || inv.customer || '—',
+    plan: inv.plan_name || inv.planName || inv.plan || '—',
+    date: String(inv.issued_at || inv.issuedAt || inv.date || '').slice(0, 10),
+    amount: formatMoney(cents == null ? inv.amount : Number(cents) / 100),
+    status: titleCase(inv.status || 'unknown'),
     method: inv.method || '',
   };
 }
@@ -81,9 +87,8 @@ export const updateSaasPlanAsync = createAsyncThunk(
   'saas/updateSaasPlan',
   async ({ id, data }, { rejectWithValue }) => {
     try {
-      const res = await apiUpdateSaasPlan(id, data);
-      const updated = extractItem(res, ['plan', 'tier']);
-      return updated?.id || updated?._id ? normalizePlan(updated) : { id, ...data };
+      await apiUpdateSaasPlan(id, data);
+      return { id, name: data.name, priceMonthly: data.priceMonthly, highlight: data.isPopular };
     } catch (err) {
       return rejectWithValue(getErrorMessage(err, 'Failed to update plan'));
     }
@@ -106,9 +111,8 @@ export const updateInvoiceStatusAsync = createAsyncThunk(
   'saas/updateInvoiceStatus',
   async ({ id, status }, { rejectWithValue }) => {
     try {
-      const res = await apiUpdateInvoiceStatus(id, String(status).toLowerCase());
-      const updated = extractItem(res, ['invoice']);
-      return updated?.id || updated?._id ? normalizeInvoice(updated) : { id, status };
+      await apiUpdateInvoiceStatus(id, String(status).toLowerCase());
+      return { id, status: titleCase(status) };
     } catch (err) {
       return rejectWithValue(getErrorMessage(err, 'Failed to update invoice'));
     }
@@ -235,7 +239,13 @@ const saasSlice = createSlice({
       })
       .addCase(fetchAuditLogs.fulfilled, (state, action) => {
         state.auditLogs = action.payload;
-      });
+      })
+      .addMatcher(
+        (action) => action.type.startsWith('saas/') && action.type.endsWith('/rejected'),
+        (state, action) => {
+          state.error = action.payload || 'Request failed';
+        }
+      );
   },
 });
 

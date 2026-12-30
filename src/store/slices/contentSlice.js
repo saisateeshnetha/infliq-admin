@@ -16,66 +16,82 @@ import {
   apiGetCommunities,
   apiVerifyCommunity,
 } from '../../helpers/fakebackend_helper';
-import { extractItem, extractList, getErrorMessage } from '../../helpers/normalize';
+import { extractList, getErrorMessage, titleCase } from '../../helpers/normalize';
+
+// author is { username, name, ... }, or null for an anonymous ghost note
+function authorName(item, fallback = '—') {
+  const author = item.author || item.creator;
+  if (author && typeof author === 'object') {
+    return author.username ? `@${author.username}` : author.name || fallback;
+  }
+  return author || item.username || fallback;
+}
+
+function formatDuration(value) {
+  const total = Math.round(Number(value));
+  if (!Number.isFinite(total) || total <= 0) return '';
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
 
 function normalizePost(p = {}) {
-  const statusRaw = String(p.status || 'Published');
+  const type = titleCase(p.module || p.type || 'post');
   return {
     ...p,
     id: p.id || p._id,
-    title: p.title || p.caption || p.content || 'Untitled post',
-    author: p.author?.name || p.author || p.username || 'Creator',
-    module: p.module || p.type || 'Feed',
+    title: p.title || p.caption || p.content || `Untitled ${type.toLowerCase()}`,
+    author: authorName(p, p.type === 'ghost_note' ? 'Anonymous' : '—'),
+    module: type,
     layout: p.layout || 'standard',
-    likes: p.likes ?? p.likesCount ?? 0,
-    comments: p.comments ?? p.commentsCount ?? 0,
-    reports: p.reports ?? p.reportsCount ?? 0,
-    status: statusRaw.charAt(0).toUpperCase() + statusRaw.slice(1),
-    createdAt: p.createdAt ? String(p.createdAt).slice(0, 16).replace('T', ' ') : '',
+    likes: p.likes ?? p.likesCount ?? p.likes_count ?? '—',
+    comments: p.comments ?? p.commentsCount ?? p.comments_count ?? '—',
+    reports: p.reports ?? p.reportsCount ?? p.reports_count ?? '—',
+    status: titleCase(p.moderationStatus || p.status || 'published'),
+    createdAt: String(p.createdAt || p.created_at || '').slice(0, 16).replace('T', ' '),
   };
 }
 
 function normalizeVideo(v = {}) {
-  const statusRaw = String(v.reviewStatus || v.status || 'Pending Review');
+  const type = titleCase(v.type || 'short');
+  const firstTag = Array.isArray(v.hashtags) && typeof v.hashtags[0] === 'string' ? v.hashtags[0] : '';
+  const views = v.viewsCount ?? v.views_count ?? v.views;
   return {
     ...v,
     id: v.id || v._id,
-    title: v.title || 'Untitled video',
-    creator: v.creator?.name || v.creator || v.author || 'Creator',
-    type: v.type || 'Shorts',
-    duration: v.duration || '0:00',
-    views: v.views ?? v.viewsCount ?? 0,
+    title: v.title || v.caption || (firstTag && `#${firstTag.replace(/^#/, '')}`) || `Untitled ${type.toLowerCase()}`,
+    creator: authorName(v),
+    type,
+    duration: formatDuration(v.durationSeconds ?? v.duration_seconds) || v.duration || '',
+    thumbnailUrl: v.thumbnailUrl || v.media?.[0]?.thumbnail_url || v.media?.[0]?.thumbnailUrl || '',
+    views: views == null || views === '' ? '—' : Number(views),
     category: v.category || 'General',
     featured: Boolean(v.isFeatured ?? v.featured),
-    status: statusRaw.charAt(0).toUpperCase() + statusRaw.slice(1),
+    status: titleCase(v.reviewStatus || 'pending'),
   };
 }
 
 function normalizeStream(s = {}) {
-  const statusRaw = String(s.status || 'Live');
   return {
     ...s,
     id: s.id || s._id,
     title: s.title || s.roomName || 'Live Stream',
     host: s.host?.name || s.host || s.creator || 'Host',
-    viewers: s.viewers ?? s.viewerCount ?? 0,
+    viewers: s.viewers_count ?? s.viewersCount ?? s.viewers ?? 0,
     bitrate: s.bitrate || '—',
-    region: s.region || 'global',
-    status: statusRaw.charAt(0).toUpperCase() + statusRaw.slice(1),
+    region: s.region || '—',
+    status: titleCase(s.status || 'unknown'),
   };
 }
 
 function normalizeEvent(e = {}) {
-  const statusRaw = String(e.status || 'Published');
   return {
     ...e,
     id: e.id || e._id,
     title: e.title || e.name || 'Event',
     city: e.city || e.location || '',
-    date: e.date ? String(e.date).slice(0, 10) : '',
-    price: e.price ?? 'Free',
-    attendees: e.attendees ?? e.attendeesCount ?? 0,
-    status: statusRaw.charAt(0).toUpperCase() + statusRaw.slice(1),
+    date: String(e.date || e.startsAt || e.starts_at || '').slice(0, 10),
+    price: e.price ?? '—',
+    attendees: e.attendees ?? e.attendeesCount ?? e.attendees_count ?? '—',
+    status: titleCase(e.status || 'draft'),
   };
 }
 
@@ -85,8 +101,7 @@ function normalizeHashtag(h = {}, idx = 0) {
     ...h,
     rank: h.rank ?? idx + 1,
     tag: rawTag.startsWith('#') ? rawTag : `#${rawTag}`,
-    views: h.views ?? h.count ?? 0,
-    growth: h.growth || '+0%',
+    posts: h.postsCount ?? h.posts_count ?? 0,
     pinned: Boolean(h.pinnedToExplore ?? h.pinned),
   };
 }
@@ -97,10 +112,9 @@ function normalizeCommunity(c = {}) {
     id: c.id || c._id,
     name: c.name || 'Community',
     category: c.category || 'General',
-    country: c.country || 'Global',
-    members: c.members ?? c.membersCount ?? 0,
-    postsToday: c.postsToday ?? 0,
-    verified: Boolean(c.verified ?? c.isVerified),
+    country: c.country || '',
+    members: c.membersCount ?? c.members_count ?? c.members ?? 0,
+    verified: Boolean(c.isVerified ?? c.is_verified ?? c.verified),
     status: c.status || 'Active',
   };
 }
@@ -121,9 +135,7 @@ export const moderatePostAsync = createAsyncThunk(
   'content/moderatePost',
   async ({ id, action }, { rejectWithValue }) => {
     try {
-      const res = await apiModeratePost(id, action);
-      const updated = extractItem(res, ['post']);
-      if (updated?.id || updated?._id) return normalizePost(updated);
+      await apiModeratePost(id, action);
       const statusMap = { approve: 'Published', flag: 'Flagged', remove: 'Removed' };
       return { id, status: statusMap[action] || 'Published' };
     } catch (err) {
@@ -158,10 +170,10 @@ export const fetchReports = createAsyncThunk(
 
 export const resolveReportAsync = createAsyncThunk(
   'content/resolveReport',
-  async ({ id, action, status }, { rejectWithValue }) => {
+  async ({ id, status }, { rejectWithValue }) => {
     try {
-      await apiResolveReport(id, { action, status });
-      return { id, status: status || action || 'resolved' };
+      await apiResolveReport(id, { status });
+      return { id, status };
     } catch (err) {
       return rejectWithValue(getErrorMessage(err, 'Failed to resolve report'));
     }
@@ -184,15 +196,12 @@ export const updateVideoAsync = createAsyncThunk(
   'content/updateVideo',
   async ({ id, data }, { rejectWithValue }) => {
     try {
-      const res = await apiUpdateVideo(id, data);
-      const updated = extractItem(res, ['video']);
-      return updated?.id || updated?._id
-        ? normalizeVideo(updated)
-        : {
-            id,
-            ...(data.reviewStatus ? { status: data.reviewStatus } : {}),
-            ...(typeof data.isFeatured === 'boolean' ? { featured: data.isFeatured } : {}),
-          };
+      await apiUpdateVideo(id, data);
+      return {
+        id,
+        ...(data.reviewStatus ? { status: titleCase(data.reviewStatus) } : {}),
+        ...(typeof data.isFeatured === 'boolean' ? { featured: data.isFeatured } : {}),
+      };
     } catch (err) {
       return rejectWithValue(getErrorMessage(err, 'Failed to update video'));
     }
@@ -239,9 +248,8 @@ export const toggleEventStatusAsync = createAsyncThunk(
   'content/toggleEventStatus',
   async ({ id, status }, { rejectWithValue }) => {
     try {
-      const res = await apiUpdateEventStatus(id, { status });
-      const updated = extractItem(res, ['event']);
-      return updated?.id || updated?._id ? normalizeEvent(updated) : { id, status };
+      await apiUpdateEventStatus(id, { status });
+      return { id, status: titleCase(status) };
     } catch (err) {
       return rejectWithValue(getErrorMessage(err, 'Failed to update event status'));
     }
@@ -264,11 +272,8 @@ export const toggleHashtagPinAsync = createAsyncThunk(
   'content/toggleHashtagPin',
   async ({ tag, pinnedToExplore }, { rejectWithValue }) => {
     try {
-      const res = await apiPinHashtag(tag, { pinnedToExplore });
-      const updated = extractItem(res, ['hashtag']);
-      return updated?.tag
-        ? normalizeHashtag(updated)
-        : { tag, pinned: pinnedToExplore };
+      await apiPinHashtag(tag, { pinnedToExplore });
+      return { tag, pinned: pinnedToExplore };
     } catch (err) {
       return rejectWithValue(getErrorMessage(err, 'Failed to update hashtag'));
     }
@@ -291,9 +296,8 @@ export const toggleCommunityVerifiedAsync = createAsyncThunk(
   'content/toggleCommunityVerified',
   async ({ id, verified }, { rejectWithValue }) => {
     try {
-      const res = await apiVerifyCommunity(id, { verified });
-      const updated = extractItem(res, ['community']);
-      return updated?.id || updated?._id ? normalizeCommunity(updated) : { id, verified };
+      await apiVerifyCommunity(id, { isVerified: verified });
+      return { id, verified };
     } catch (err) {
       return rejectWithValue(getErrorMessage(err, 'Failed to update community'));
     }
@@ -437,7 +441,13 @@ const contentSlice = createSlice({
         if (idx !== -1) {
           state.communities[idx] = { ...state.communities[idx], ...action.payload };
         }
-      });
+      })
+      .addMatcher(
+        (action) => action.type.startsWith('content/') && action.type.endsWith('/rejected'),
+        (state, action) => {
+          state.error = action.payload || 'Request failed';
+        }
+      );
   },
 });
 

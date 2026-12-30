@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useOutletContext } from 'react-router-dom';
-import { Check, Flag, Trash2, Heart, MessageSquare, Loader2 } from 'lucide-react';
+import { Check, Flag, Trash2, Heart, MessageSquare, Loader2, X } from 'lucide-react';
 import Breadcrumb from '../components/Common/Breadcrumb';
+import { formatDateTime, titleCase } from '../helpers/normalize';
+import { fetchUsers } from '../store/slices/usersSlice';
 import {
   fetchPosts,
   moderatePostAsync,
@@ -17,6 +19,8 @@ export default function ModerationPage() {
   const { posts, reports, loading, error } = useSelector((state) => state.content);
   const [activeTab, setActiveTab] = useState('posts');
   const [filter, setFilter] = useState('All');
+  const [focusedPostId, setFocusedPostId] = useState(null);
+  const { items: users } = useSelector((state) => state.users);
 
   useEffect(() => {
     dispatch(fetchPosts(filter.toLowerCase()));
@@ -24,9 +28,22 @@ export default function ModerationPage() {
 
   useEffect(() => {
     dispatch(fetchReports());
+    dispatch(fetchUsers()); // reports only carry user ids
   }, [dispatch]);
 
+  const userLabel = (id) => {
+    const user = users.find((u) => u.id === id);
+    return user ? user.handle || user.name : id || 'Unknown';
+  };
+
+  const openPost = (id) => {
+    setFilter('All');
+    setFocusedPostId(id);
+    setActiveTab('posts');
+  };
+
   const filtered = posts.filter((p) => {
+    if (focusedPostId) return p.id === focusedPostId;
     const matchesStatus =
       filter === 'All' || String(p.status).toLowerCase() === filter.toLowerCase();
     const q = searchQuery.toLowerCase();
@@ -62,7 +79,11 @@ export default function ModerationPage() {
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('reports')}
+          onClick={() => {
+            setActiveTab('reports');
+            setFilter('All'); // reported posts are looked up in the full queue
+            setFocusedPostId(null);
+          }}
           className={`px-4 py-2 rounded-[10px] text-[13px] font-semibold transition-colors ${
             activeTab === 'reports'
               ? 'bg-[#5f03ff] text-white'
@@ -80,7 +101,10 @@ export default function ModerationPage() {
               <button
                 key={tab}
                 type="button"
-                onClick={() => setFilter(tab)}
+                onClick={() => {
+                  setFilter(tab);
+                  setFocusedPostId(null);
+                }}
                 className={`px-3.5 py-1.5 rounded-[10px] text-[12.5px] font-medium transition-colors ${
                   filter === tab
                     ? 'bg-[#5f03ff] text-white'
@@ -90,6 +114,15 @@ export default function ModerationPage() {
                 {tab}
               </button>
             ))}
+            {focusedPostId && (
+              <button
+                type="button"
+                onClick={() => setFocusedPostId(null)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[10px] bg-rose-500/10 text-rose-500 text-[12.5px] font-medium"
+              >
+                Showing reported post <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="overflow-x-auto">
@@ -205,21 +238,49 @@ export default function ModerationPage() {
             <div className="divide-y divide-[var(--border-default)]">
               {reports.map((rep) => {
                 const repId = rep.id || rep._id;
+                const targetType = String(rep.target_type || rep.targetType || 'item').toLowerCase();
+                const targetId = rep.target_id || rep.targetId || '';
+                const post = posts.find((p) => p.id === targetId);
+                const reporterId = rep.reporter_id || rep.reporterId;
+                const reporter = rep.reporter?.username ? `@${rep.reporter.username}` : userLabel(reporterId);
+                const reportedAt = formatDateTime(rep.created_at || rep.createdAt);
                 return (
                   <div key={repId} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <div className="font-semibold text-[13.5px]">
                         {rep.reason || rep.title || `Report #${repId}`}
                       </div>
-                      <div className="text-xs text-[var(--text-muted)]">
-                        Target: {rep.targetType || 'item'} {rep.targetId || ''} • {rep.status || 'open'}
+                      {post ? (
+                        <div className="mt-1 flex items-center gap-2 text-[12.5px] text-[var(--text-secondary)]">
+                          {post.thumbnailUrl && (
+                            <img src={post.thumbnailUrl} alt="" className="w-10 h-10 rounded-[8px] object-cover" />
+                          )}
+                          <span>
+                            {post.module}: {post.title} by {post.author}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openPost(post.id)}
+                            className="text-[#5f03ff] dark:text-[#a78bfa] font-semibold hover:underline"
+                          >
+                            View post
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
+                          {titleCase(targetType)}: {targetType === 'user' ? userLabel(targetId) : targetId || '—'}
+                        </div>
+                      )}
+                      <div className="text-xs text-[var(--text-muted)] mt-0.5">
+                        Reported by {reporter}
+                        {reportedAt ? ` on ${reportedAt}` : ''} • {titleCase(rep.status || 'open')}
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() =>
-                          dispatch(resolveReportAsync({ id: repId, action: 'resolve', status: 'resolved' }))
+                          dispatch(resolveReportAsync({ id: repId, status: 'resolved' }))
                         }
                         className="px-3 py-1.5 rounded-[8px] bg-emerald-500/10 text-emerald-500 text-xs font-semibold hover:bg-emerald-500/20"
                       >
@@ -228,7 +289,7 @@ export default function ModerationPage() {
                       <button
                         type="button"
                         onClick={() =>
-                          dispatch(resolveReportAsync({ id: repId, action: 'dismiss', status: 'dismissed' }))
+                          dispatch(resolveReportAsync({ id: repId, status: 'dismissed' }))
                         }
                         className="px-3 py-1.5 rounded-[8px] bg-[var(--surface-subtle)] text-[var(--text-secondary)] text-xs font-semibold"
                       >

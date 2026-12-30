@@ -1,6 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
 import layoutReducer from './slices/layoutSlice';
-import authReducer from './slices/authSlice';
+import authReducer, { sessionExpired } from './slices/authSlice';
+import { onSessionExpired } from '../helpers/api_helper';
 import usersReducer from './slices/usersSlice';
 import contentReducer from './slices/contentSlice';
 import saasReducer from './slices/saasSlice';
@@ -16,3 +17,5 @@ export const store = configureStore({
     cms: cmsReducer,
   },
 });
+
+onSessionExpired(() => store.dispatch(sessionExpired()));

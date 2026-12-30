@@ -179,7 +179,13 @@ export default function Header({ searchQuery, onSearchChange }) {
                         }}
                         className="w-full text-start px-2 py-1.5 rounded-[8px] text-[12.5px] hover:bg-[var(--surface-subtle)] truncate"
                       >
-                        {item.name || item.title || item.customer || item.id}
+                        {item.name ||
+                          item.username ||
+                          item.title ||
+                          item.caption ||
+                          item.customer_name ||
+                          item.invoice_code ||
+                          item.id}
                       </button>
                     ))}
                   </div>

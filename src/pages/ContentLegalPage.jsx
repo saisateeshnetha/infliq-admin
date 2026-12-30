@@ -39,6 +39,52 @@ import {
   deleteBannerAsync,
 } from '../store/slices/cmsSlice';
 
+const APP_CONFIG_FIELDS = [
+  { name: 'maintenanceMessage', label: 'Maintenance message', wide: true },
+  { name: 'androidMinVersion', label: 'Android minimum version' },
+  { name: 'androidLatestVersion', label: 'Android latest version' },
+  { name: 'iosMinVersion', label: 'iOS minimum version' },
+  { name: 'iosLatestVersion', label: 'iOS latest version' },
+  { name: 'playStoreUrl', label: 'Play Store URL', wide: true },
+  { name: 'appStoreUrl', label: 'App Store URL', wide: true },
+];
+
+// GET nests versions under android/ios; PATCH takes flat field names.
+function toAppConfigForm(c = {}) {
+  return {
+    maintenanceMode: Boolean(c.maintenanceMode),
+    maintenanceMessage: c.maintenanceMessage || '',
+    androidMinVersion: c.androidMinVersion ?? c.android?.minVersion ?? '',
+    androidLatestVersion: c.androidLatestVersion ?? c.android?.latestVersion ?? '',
+    iosMinVersion: c.iosMinVersion ?? c.ios?.minVersion ?? '',
+    iosLatestVersion: c.iosLatestVersion ?? c.ios?.latestVersion ?? '',
+    playStoreUrl: c.playStoreUrl ?? c.android?.storeUrl ?? '',
+    appStoreUrl: c.appStoreUrl ?? c.ios?.storeUrl ?? '',
+  };
+}
+
+// ISO timestamp -> value for a datetime-local input, in the admin's own timezone
+function toLocalInput(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function toBannerForm(b = {}) {
+  return {
+    title: b.title || '',
+    message: b.message || '',
+    ctaLabel: b.ctaLabel || '',
+    ctaUrl: b.ctaUrl || '',
+    platform: b.platform || 'all',
+    severity: b.severity || 'info',
+    isDismissible: b.isDismissible ?? true,
+    startsAt: toLocalInput(b.startsAt),
+    endsAt: toLocalInput(b.endsAt),
+    isActive: b.isActive ?? true,
+  };
+}
+
 export default function ContentLegalPage() {
   const dispatch = useDispatch();
   const { searchQuery = '' } = useOutletContext() || {};
@@ -51,35 +97,29 @@ export default function ContentLegalPage() {
   const [policyForm, setPolicyForm] = useState({
     slug: '',
     title: '',
+    subtitle: '',
     version: '1.0',
-    status: 'published',
+    isPublished: true,
     content: '',
   });
-  const [faqForm, setFaqForm] = useState({ question: '', answer: '', category: 'General', order: 1 });
+  const [faqForm, setFaqForm] = useState({ question: '', answer: '', category: 'General', sortOrder: 1 });
   const [topicForm, setTopicForm] = useState({
     slug: '',
     title: '',
-    category: 'General',
-    summary: '',
+    description: '',
     content: '',
   });
   const [aboutForm, setAboutForm] = useState({
     headline: '',
     description: '',
     supportEmail: '',
+    websiteUrl: '',
     webVersion: '',
     mobileVersion: '',
   });
   const [aboutSaved, setAboutSaved] = useState(false);
-  const [bannerForm, setBannerForm] = useState({
-    title: '',
-    subtitle: '',
-    imageUrl: '',
-    actionUrl: '',
-    placement: 'home',
-    active: true,
-  });
-  const [configText, setConfigText] = useState('{}');
+  const [bannerForm, setBannerForm] = useState(() => toBannerForm());
+  const [configForm, setConfigForm] = useState(() => toAppConfigForm());
   const [configSaved, setConfigSaved] = useState(false);
 
   useEffect(() => {
@@ -89,7 +129,7 @@ export default function ContentLegalPage() {
     dispatch(fetchBanners());
     dispatch(fetchAppConfig()).then((res) => {
       if (fetchAppConfig.fulfilled.match(res) && res.payload) {
-        setConfigText(JSON.stringify(res.payload, null, 2));
+        setConfigForm(toAppConfigForm(res.payload));
       }
     });
     dispatch(fetchAboutContent()).then((res) => {
@@ -98,6 +138,7 @@ export default function ContentLegalPage() {
           headline: res.payload.headline || '',
           description: res.payload.description || '',
           supportEmail: res.payload.supportEmail || '',
+          websiteUrl: res.payload.websiteUrl || '',
           webVersion: res.payload.webVersion || '',
           mobileVersion: res.payload.mobileVersion || '',
         });
@@ -115,12 +156,13 @@ export default function ContentLegalPage() {
       setPolicyForm({
         slug: full.slug || '',
         title: full.title || '',
+        subtitle: full.subtitle || '',
         version: full.version || '1.0',
-        status: full.status || (full.published ? 'published' : 'draft'),
+        isPublished: Boolean(full.isPublished ?? true),
         content: full.content || full.body || '',
       });
     } else {
-      setPolicyForm({ slug: '', title: '', version: '1.0', status: 'published', content: '' });
+      setPolicyForm({ slug: '', title: '', subtitle: '', version: '1.0', isPublished: true, content: '' });
     }
     setModalMode('policy');
   };
@@ -133,9 +175,9 @@ export default function ContentLegalPage() {
             question: item.question || '',
             answer: item.answer || '',
             category: item.category || 'General',
-            order: item.order ?? 1,
+            sortOrder: item.sortOrder ?? 1,
           }
-        : { question: '', answer: '', category: 'General', order: faqs.length + 1 }
+        : { question: '', answer: '', category: 'General', sortOrder: faqs.length + 1 }
     );
     setModalMode('faq');
   };
@@ -147,36 +189,25 @@ export default function ContentLegalPage() {
         ? {
             slug: item.slug || '',
             title: item.title || '',
-            category: item.category || 'General',
-            summary: item.summary || '',
+            description: item.description || '',
             content: item.content || item.body || '',
           }
-        : { slug: '', title: '', category: 'General', summary: '', content: '' }
+        : { slug: '', title: '', description: '', content: '' }
     );
     setModalMode('topic');
   };
 
   const openBannerModal = (item = null) => {
     setEditingItem(item);
-    setBannerForm(
-      item
-        ? {
-            title: item.title || '',
-            subtitle: item.subtitle || '',
-            imageUrl: item.imageUrl || '',
-            actionUrl: item.actionUrl || '',
-            placement: item.placement || 'home',
-            active: Boolean(item.active ?? true),
-          }
-        : { title: '', subtitle: '', imageUrl: '', actionUrl: '', placement: 'home', active: true }
-    );
+    setBannerForm(toBannerForm(item || {}));
     setModalMode('banner');
   };
 
   const handleSavePolicy = async (e) => {
     e.preventDefault();
+    const { slug: _slug, ...changes } = policyForm;
     const action = editingItem
-      ? updatePolicyAsync({ slug: editingItem.slug, data: policyForm })
+      ? updatePolicyAsync({ slug: editingItem.slug, data: changes })
       : createPolicyAsync(policyForm);
     const res = await dispatch(action);
     if (!res.error) setModalMode(null);
@@ -193,10 +224,11 @@ export default function ContentLegalPage() {
 
   const handleSaveTopic = async (e) => {
     e.preventDefault();
+    const { slug: _slug, ...changes } = topicForm;
     const action = editingItem
       ? updateHelpTopicAsync({
           id: editingItem.id || editingItem._id || editingItem.slug,
-          data: topicForm,
+          data: changes,
         })
       : createHelpTopicAsync(topicForm);
     const res = await dispatch(action);
@@ -205,9 +237,15 @@ export default function ContentLegalPage() {
 
   const handleSaveBanner = async (e) => {
     e.preventDefault();
+    const { startsAt, endsAt, ...rest } = bannerForm;
+    const data = {
+      ...rest,
+      ...(startsAt ? { startsAt: new Date(startsAt).toISOString() } : {}),
+      endsAt: endsAt ? new Date(endsAt).toISOString() : null,
+    };
     const action = editingItem
-      ? updateBannerAsync({ id: editingItem.id || editingItem._id, data: bannerForm })
-      : createBannerAsync(bannerForm);
+      ? updateBannerAsync({ id: editingItem.id || editingItem._id, data })
+      : createBannerAsync(data);
     const res = await dispatch(action);
     if (!res.error) setModalMode(null);
   };
@@ -223,15 +261,10 @@ export default function ContentLegalPage() {
 
   const handleSaveAppConfig = async (e) => {
     e.preventDefault();
-    try {
-      const parsed = JSON.parse(configText);
-      const res = await dispatch(updateAppConfigAsync(parsed));
-      if (updateAppConfigAsync.fulfilled.match(res)) {
-        setConfigSaved(true);
-        setTimeout(() => setConfigSaved(false), 2500);
-      }
-    } catch {
-      // invalid JSON ignored
+    const res = await dispatch(updateAppConfigAsync(configForm));
+    if (updateAppConfigAsync.fulfilled.match(res)) {
+      setConfigSaved(true);
+      setTimeout(() => setConfigSaved(false), 2500);
     }
   };
 
@@ -300,7 +333,7 @@ export default function ContentLegalPage() {
                     <div>
                       <div className="font-semibold text-[13.5px]">{p.title}</div>
                       <div className="text-xs text-[var(--text-muted)]">
-                        Slug: {p.slug} • v{p.version || '1.0'} • {p.status || 'published'}
+                        Slug: {p.slug} • v{p.version || '1.0'} • {p.isPublished === false ? 'draft' : 'published'}
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -405,9 +438,9 @@ export default function ContentLegalPage() {
                     <div key={id} className="py-3.5 flex items-start justify-between gap-4">
                       <div>
                         <div className="font-semibold text-[13.5px]">{t.title}</div>
-                        <p className="text-xs text-[var(--text-secondary)] mt-0.5">{t.summary || t.content}</p>
+                        <p className="text-xs text-[var(--text-secondary)] mt-0.5">{t.description || t.content}</p>
                         <span className="inline-block mt-1 text-[11px] text-[var(--text-muted)]">
-                          {t.category || 'General'} {t.slug ? `• ${t.slug}` : ''}
+                          {t.slug}
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -438,7 +471,7 @@ export default function ContentLegalPage() {
       {activeTab === 'banners' && (
         <div className="infliq-card p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-[15px] font-bold">Promotional &amp; Announcement Banners</h3>
+            <h3 className="text-[15px] font-bold">Announcement Banners</h3>
             <button
               type="button"
               onClick={() => openBannerModal()}
@@ -458,7 +491,7 @@ export default function ContentLegalPage() {
                     <div>
                       <div className="font-semibold text-[13.5px]">{b.title}</div>
                       <div className="text-xs text-[var(--text-muted)]">
-                        {b.placement || 'home'} • {b.active ? 'Active' : 'Inactive'}
+                        {b.platform} • {b.severity} • {b.isActive ? 'Active' : 'Inactive'}
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -512,6 +545,15 @@ export default function ContentLegalPage() {
               className="w-full p-3.5 rounded-[10px] bg-[var(--surface-subtle)] border border-[var(--border-default)] text-sm"
             />
           </div>
+          <div>
+            <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">Website URL</label>
+            <input
+              type="url"
+              value={aboutForm.websiteUrl}
+              onChange={(e) => setAboutForm({ ...aboutForm, websiteUrl: e.target.value })}
+              className="w-full h-10 px-3.5 rounded-[10px] bg-[var(--surface-subtle)] border border-[var(--border-default)] text-sm"
+            />
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">Support Email</label>
@@ -550,18 +592,36 @@ export default function ContentLegalPage() {
       {/* App Config Tab */}
       {activeTab === 'appConfig' && (
         <form onSubmit={handleSaveAppConfig} className="infliq-card p-6 max-w-2xl space-y-4">
-          <h3 className="text-[15px] font-bold">Mobile &amp; Web App Config (JSON)</h3>
+          <h3 className="text-[15px] font-bold">Mobile &amp; Web App Config</h3>
           {configSaved && (
             <div className="p-2.5 rounded-[10px] bg-emerald-500/10 text-emerald-600 text-xs font-semibold">
               App config updated!
             </div>
           )}
-          <textarea
-            rows={10}
-            value={configText}
-            onChange={(e) => setConfigText(e.target.value)}
-            className="w-full p-3.5 rounded-[10px] bg-[var(--surface-subtle)] border border-[var(--border-default)] font-mono text-xs"
-          />
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={configForm.maintenanceMode}
+              onChange={(e) => setConfigForm({ ...configForm, maintenanceMode: e.target.checked })}
+            />
+            Maintenance mode
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {APP_CONFIG_FIELDS.map((field) => (
+              <label
+                key={field.name}
+                className={`block text-xs font-semibold text-[var(--text-muted)] ${field.wide ? 'sm:col-span-2' : ''}`}
+              >
+                {field.label}
+                <input
+                  type="text"
+                  value={configForm[field.name]}
+                  onChange={(e) => setConfigForm({ ...configForm, [field.name]: e.target.value })}
+                  className="mt-1 w-full h-10 px-3 rounded-[10px] bg-[var(--surface-subtle)] border border-[var(--border-default)] text-sm font-normal text-[var(--text-primary)]"
+                />
+              </label>
+            ))}
+          </div>
           <button type="submit" className="px-5 py-2 infliq-btn-primary text-xs font-semibold">
             Save App Config
           </button>
@@ -594,6 +654,13 @@ export default function ContentLegalPage() {
                 onChange={(e) => setPolicyForm({ ...policyForm, title: e.target.value })}
                 className="w-full px-3.5 py-2 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-sm"
               />
+              <input
+                type="text"
+                placeholder="Subtitle"
+                value={policyForm.subtitle}
+                onChange={(e) => setPolicyForm({ ...policyForm, subtitle: e.target.value })}
+                className="w-full px-3.5 py-2 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-sm"
+              />
               <div className="grid grid-cols-2 gap-3">
                 <input
                   type="text"
@@ -603,8 +670,8 @@ export default function ContentLegalPage() {
                   className="w-full px-3.5 py-2 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-sm"
                 />
                 <select
-                  value={policyForm.status}
-                  onChange={(e) => setPolicyForm({ ...policyForm, status: e.target.value })}
+                  value={policyForm.isPublished ? 'published' : 'draft'}
+                  onChange={(e) => setPolicyForm({ ...policyForm, isPublished: e.target.value === 'published' })}
                   className="w-full px-3 py-2 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-sm"
                 >
                   <option value="published">Published</option>
@@ -659,6 +726,15 @@ export default function ContentLegalPage() {
                 onChange={(e) => setFaqForm({ ...faqForm, category: e.target.value })}
                 className="w-full px-3.5 py-2 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-sm"
               />
+              <input
+                type="number"
+                min={1}
+                aria-label="Sort order"
+                placeholder="Sort order"
+                value={faqForm.sortOrder}
+                onChange={(e) => setFaqForm({ ...faqForm, sortOrder: Number(e.target.value) })}
+                className="w-full px-3.5 py-2 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-sm"
+              />
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={() => setModalMode(null)} className="px-4 py-2 rounded-[10px] bg-[var(--surface-subtle)] text-xs font-medium">Cancel</button>
                 <button type="submit" className="px-4 py-2 infliq-btn-primary text-xs font-semibold">Save FAQ</button>
@@ -678,6 +754,8 @@ export default function ContentLegalPage() {
             <form onSubmit={handleSaveTopic} className="space-y-3">
               <input
                 type="text"
+                required
+                disabled={Boolean(editingItem)}
                 placeholder="Slug (e.g. account-security)"
                 value={topicForm.slug}
                 onChange={(e) => setTopicForm({ ...topicForm, slug: e.target.value })}
@@ -693,16 +771,9 @@ export default function ContentLegalPage() {
               />
               <input
                 type="text"
-                placeholder="Category"
-                value={topicForm.category}
-                onChange={(e) => setTopicForm({ ...topicForm, category: e.target.value })}
-                className="w-full px-3.5 py-2 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-sm"
-              />
-              <input
-                type="text"
-                placeholder="Short Summary"
-                value={topicForm.summary}
-                onChange={(e) => setTopicForm({ ...topicForm, summary: e.target.value })}
+                placeholder="Short description"
+                value={topicForm.description}
+                onChange={(e) => setTopicForm({ ...topicForm, description: e.target.value })}
                 className="w-full px-3.5 py-2 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-sm"
               />
               <textarea
@@ -740,30 +811,83 @@ export default function ContentLegalPage() {
               />
               <input
                 type="text"
-                placeholder="Subtitle"
-                value={bannerForm.subtitle}
-                onChange={(e) => setBannerForm({ ...bannerForm, subtitle: e.target.value })}
+                placeholder="Message"
+                value={bannerForm.message}
+                onChange={(e) => setBannerForm({ ...bannerForm, message: e.target.value })}
                 className="w-full px-3.5 py-2 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-sm"
               />
               <input
                 type="text"
-                placeholder="Image URL"
-                value={bannerForm.imageUrl}
-                onChange={(e) => setBannerForm({ ...bannerForm, imageUrl: e.target.value })}
+                placeholder="Button label (optional)"
+                value={bannerForm.ctaLabel}
+                onChange={(e) => setBannerForm({ ...bannerForm, ctaLabel: e.target.value })}
                 className="w-full px-3.5 py-2 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-sm"
               />
               <input
                 type="text"
-                placeholder="Action URL"
-                value={bannerForm.actionUrl}
-                onChange={(e) => setBannerForm({ ...bannerForm, actionUrl: e.target.value })}
+                placeholder="Button link (optional)"
+                value={bannerForm.ctaUrl}
+                onChange={(e) => setBannerForm({ ...bannerForm, ctaUrl: e.target.value })}
                 className="w-full px-3.5 py-2 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-sm"
               />
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-xs font-semibold text-[var(--text-muted)]">
+                  Platform
+                  <select
+                    value={bannerForm.platform}
+                    onChange={(e) => setBannerForm({ ...bannerForm, platform: e.target.value })}
+                    className="mt-1 w-full px-3 py-2 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-sm font-normal capitalize text-[var(--text-primary)]"
+                  >
+                    <option value="all">all</option>
+                    <option value="web">web</option>
+                    <option value="mobile">mobile</option>
+                  </select>
+                </label>
+                <label className="block text-xs font-semibold text-[var(--text-muted)]">
+                  Severity
+                  <select
+                    value={bannerForm.severity}
+                    onChange={(e) => setBannerForm({ ...bannerForm, severity: e.target.value })}
+                    className="mt-1 w-full px-3 py-2 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-sm font-normal capitalize text-[var(--text-primary)]"
+                  >
+                    <option value="info">info</option>
+                    <option value="success">success</option>
+                    <option value="warning">warning</option>
+                    <option value="critical">critical</option>
+                  </select>
+                </label>
+                <label className="block text-xs font-semibold text-[var(--text-muted)]">
+                  Starts
+                  <input
+                    type="datetime-local"
+                    value={bannerForm.startsAt}
+                    onChange={(e) => setBannerForm({ ...bannerForm, startsAt: e.target.value })}
+                    className="mt-1 w-full px-3 py-2 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-sm font-normal text-[var(--text-primary)]"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-[var(--text-muted)]">
+                  Ends (optional)
+                  <input
+                    type="datetime-local"
+                    value={bannerForm.endsAt}
+                    onChange={(e) => setBannerForm({ ...bannerForm, endsAt: e.target.value })}
+                    className="mt-1 w-full px-3 py-2 bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[10px] text-sm font-normal text-[var(--text-primary)]"
+                  />
+                </label>
+              </div>
               <label className="flex items-center gap-2 text-xs font-medium">
                 <input
                   type="checkbox"
-                  checked={bannerForm.active}
-                  onChange={(e) => setBannerForm({ ...bannerForm, active: e.target.checked })}
+                  checked={bannerForm.isDismissible}
+                  onChange={(e) => setBannerForm({ ...bannerForm, isDismissible: e.target.checked })}
+                />
+                Users can dismiss it
+              </label>
+              <label className="flex items-center gap-2 text-xs font-medium">
+                <input
+                  type="checkbox"
+                  checked={bannerForm.isActive}
+                  onChange={(e) => setBannerForm({ ...bannerForm, isActive: e.target.checked })}
                 />
                 Active
               </label>

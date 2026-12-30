@@ -9,18 +9,25 @@ const axiosApi = axios.create({
   },
 });
 
-axiosApi.interceptors.request.use((config) => {
+function readStoredToken() {
   try {
-    const raw = localStorage.getItem('authUser');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      const token = parsed?.accessToken || parsed?.token;
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-    }
+    const parsed = JSON.parse(localStorage.getItem('authUser') || 'null');
+    return parsed?.accessToken || parsed?.token || null;
   } catch {
-    // ignore storage errors
+    return null;
+  }
+}
+
+// The store registers here so an expired token signs the admin out
+let sessionExpiredHandler = null;
+export function onSessionExpired(handler) {
+  sessionExpiredHandler = handler;
+}
+
+axiosApi.interceptors.request.use((config) => {
+  const token = readStoredToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });
@@ -36,7 +43,13 @@ axiosApi.interceptors.response.use(
       reqUrl.includes('/api/admin/bootstrap') ||
       reqUrl.includes('/api/admin/unlock');
     if (status === 401 && !isAuthEndpoint) {
-      localStorage.removeItem('authUser');
+      // Ignore a late 401 from an older token if the admin has signed in again since
+      const sentAuth = error.config?.headers?.Authorization;
+      const token = readStoredToken();
+      if (!token || sentAuth === `Bearer ${token}`) {
+        localStorage.removeItem('authUser');
+        sessionExpiredHandler?.();
+      }
     }
     return Promise.reject(error);
   }

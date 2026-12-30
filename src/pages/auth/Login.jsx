@@ -1,28 +1,31 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Zap, Lock, Mail, Loader2 } from 'lucide-react';
 import { loginUser, clearAuthError } from '../../store/slices/authSlice';
 
 export default function Login() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { loading, error, isAuthenticated } = useSelector((state) => state.auth);
+  const location = useLocation();
+  const { loading, error, isAuthenticated, sessionExpired } = useSelector((state) => state.auth);
+  const from = location.state?.from;
+  const returnTo = from ? `${from.pathname}${from.search || ''}` : '/dashboard';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
   useEffect(() => {
     dispatch(clearAuthError());
     if (isAuthenticated) {
-      navigate('/dashboard', { replace: true });
+      navigate(returnTo, { replace: true });
     }
-  }, [dispatch, isAuthenticated, navigate]);
+  }, [dispatch, isAuthenticated, navigate, returnTo]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     const res = await dispatch(loginUser({ email, password }));
     if (loginUser.fulfilled.match(res)) {
-      navigate('/dashboard', { replace: true });
+      navigate(returnTo, { replace: true });
     }
   };
 
@@ -73,6 +76,12 @@ export default function Login() {
               Sign in to access your INFLIQ Admin workspace.
             </p>
           </div>
+
+          {sessionExpired && !error && (
+            <div className="p-3 rounded-[12px] bg-amber-500/10 text-amber-600 text-xs font-medium">
+              Session expired. Please sign in again.
+            </div>
+          )}
 
           {error && (
             <div className="p-3 rounded-[12px] bg-rose-500/10 text-rose-500 text-xs font-medium">

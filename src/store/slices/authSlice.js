@@ -192,6 +192,7 @@ const initialState = {
   loading: false,
   error: null,
   resetMessage: null,
+  sessionExpired: false,
 };
 
 const authSlice = createSlice({
@@ -201,6 +202,13 @@ const authSlice = createSlice({
     clearAuthError(state) {
       state.error = null;
       state.resetMessage = null;
+    },
+    sessionExpired(state) {
+      if (!state.isAuthenticated) return;
+      state.isAuthenticated = false;
+      state.accessToken = null;
+      state.adminUser = EMPTY_ADMIN;
+      state.sessionExpired = true;
     },
   },
   extraReducers: (builder) => {
@@ -227,6 +235,7 @@ const authSlice = createSlice({
       })
       .addCase(loginUser.fulfilled, (state, action) => {
         state.loading = false;
+        state.sessionExpired = false;
         state.isAuthenticated = true;
         state.adminUser = action.payload.user;
         state.accessToken = action.payload.accessToken;
@@ -298,5 +307,5 @@ const authSlice = createSlice({
   },
 });
 
-export const { clearAuthError } = authSlice.actions;
+export const { clearAuthError, sessionExpired } = authSlice.actions;
 export default authSlice.reducer;

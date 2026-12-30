@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Check, Sparkles, Loader2, X } from 'lucide-react';
 import Breadcrumb from '../components/Common/Breadcrumb';
+import { formatMoney } from '../helpers/normalize';
 import { fetchSaasPlans, updateSaasPlanAsync } from '../store/slices/saasSlice';
 
 export default function SaasPlansPage() {
@@ -18,7 +19,7 @@ export default function SaasPlansPage() {
     setEditingPlan(plan);
     setForm({
       name: plan.name || '',
-      price: String(plan.price ?? ''),
+      price: String(plan.priceMonthly ?? ''),
       highlight: Boolean(plan.highlight),
     });
   };
@@ -26,7 +27,12 @@ export default function SaasPlansPage() {
   const handleSave = async (e) => {
     e.preventDefault();
     if (!editingPlan) return;
-    const res = await dispatch(updateSaasPlanAsync({ id: editingPlan.id, data: form }));
+    const res = await dispatch(
+      updateSaasPlanAsync({
+        id: editingPlan.id,
+        data: { name: form.name.trim(), priceMonthly: Number(form.price), isPopular: form.highlight },
+      })
+    );
     if (updateSaasPlanAsync.fulfilled.match(res)) {
       setEditingPlan(null);
     }
@@ -48,16 +54,16 @@ export default function SaasPlansPage() {
           <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
             Total Active Subscribers:{' '}
             <strong className="text-[var(--text-primary)]">
-              {plansSummary?.totalSubscribers ?? plansSummary?.subscribers ?? '—'}
+              {plansSummary?.totalActiveSubscribers ?? '—'}
             </strong>{' '}
             • Combined MRR:{' '}
             <strong className="text-[#5f03ff] dark:text-[#a78bfa]">
-              {plansSummary?.totalMrr ?? plansSummary?.mrr ?? '—'}
+              {formatMoney(plansSummary?.combinedMrr)}
             </strong>
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 text-emerald-500 text-[12px] font-semibold self-start">
-          <Sparkles className="w-3.5 h-3.5" /> {plansSummary?.renewalRate ?? '—'} Renewal Rate
+          <Sparkles className="w-3.5 h-3.5" /> {plansSummary?.renewalRate ?? '—'}% Renewal Rate
         </span>
       </div>
 
@@ -89,13 +95,12 @@ export default function SaasPlansPage() {
                 </div>
 
                 <div className="mt-4 flex items-baseline gap-1">
-                  <span className="text-[28px] font-bold text-[var(--text-primary)]">{plan.price}</span>
+                  <span className="text-[28px] font-bold text-[var(--text-primary)]">{formatMoney(plan.priceMonthly)}</span>
                   <span className="text-[12.5px] text-[var(--text-muted)]">{plan.period}</span>
                 </div>
 
                 <div className="mt-3 py-2.5 px-3 rounded-[10px] bg-[var(--surface-subtle)] text-[12px] flex items-center justify-between">
                   <span className="text-[var(--text-muted)]">Subscribers: {plan.subscribers}</span>
-                  <span className="font-semibold text-[#5f03ff] dark:text-[#a78bfa]">{plan.mrr}</span>
                 </div>
 
                 <ul className="mt-5 space-y-2.5">
@@ -145,9 +150,11 @@ export default function SaasPlansPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">Price</label>
+                <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">Monthly price ($)</label>
                 <input
-                  type="text"
+                  type="number"
+                  min={0}
+                  step={1}
                   required
                   value={form.price}
                   onChange={(e) => setForm({ ...form, price: e.target.value })}

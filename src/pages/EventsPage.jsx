@@ -92,7 +92,7 @@ export default function EventsPage() {
                             dispatch(
                               toggleEventStatusAsync({
                                 id: evt.id,
-                                status: evt.status === 'Published' ? 'Draft' : 'Published',
+                                status: evt.status === 'Published' ? 'draft' : 'published',
                               })
                             )
                           }
@@ -135,7 +135,7 @@ export default function EventsPage() {
                         {String(item.tag).replace(/^#/, '')}
                       </div>
                       <div className="text-[11.5px] text-[var(--text-muted)]">
-                        {item.views} views • <span className="text-emerald-500 font-medium">{item.growth}</span>
+                        {item.posts} posts
                       </div>
                     </div>
                   </div>

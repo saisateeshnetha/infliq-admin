@@ -70,15 +70,14 @@ export default function CommunitiesPage() {
 
                 <h3 className="text-[15px] font-bold text-[var(--text-primary)] mt-4">{comm.name}</h3>
                 <p className="text-[12.5px] text-[var(--text-muted)] mt-0.5">
-                  {comm.category} • {comm.country}
+                  {[comm.category, comm.country].filter(Boolean).join(' • ')}
                 </p>
               </div>
 
               <div className="pt-3 border-t border-[var(--border-default)] flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
                 <span className="flex items-center gap-1 font-medium text-[var(--text-primary)]">
-                  <Users className="w-4 h-4 text-[#5f03ff] dark:text-[#a78bfa]" /> {comm.members} members
+                  <Users className="w-4 h-4 text-[#5f03ff] dark:text-[#a78bfa]" /> {comm.members} {Number(comm.members) === 1 ? 'member' : 'members'}
                 </span>
-                <span>{comm.postsToday} posts today</span>
               </div>
             </div>
           ))}

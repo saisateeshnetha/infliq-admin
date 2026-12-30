@@ -269,9 +269,9 @@ export const deleteBannerAsync = createAsyncThunk(
 
 export const fetchSupportTickets = createAsyncThunk(
   'cms/fetchSupportTickets',
-  async (_, { rejectWithValue }) => {
+  async (status = 'all', { rejectWithValue }) => {
     try {
-      const res = await apiGetSupportTickets();
+      const res = await apiGetSupportTickets({ status });
       return extractList(res, ['tickets', 'items']);
     } catch (err) {
       return rejectWithValue(getErrorMessage(err, 'Failed to load support tickets'));
@@ -294,9 +294,9 @@ export const updateSupportTicketAsync = createAsyncThunk(
 
 export const fetchAccountDeletions = createAsyncThunk(
   'cms/fetchAccountDeletions',
-  async (_, { rejectWithValue }) => {
+  async (status = 'all', { rejectWithValue }) => {
     try {
-      const res = await apiGetAccountDeletions();
+      const res = await apiGetAccountDeletions({ status });
       return extractList(res, ['deletions', 'requests', 'items']);
     } catch (err) {
       return rejectWithValue(getErrorMessage(err, 'Failed to load deletion requests'));
@@ -310,7 +310,8 @@ export const updateAccountDeletionAsync = createAsyncThunk(
     try {
       const res = await apiUpdateAccountDeletion(id, data);
       const updated = extractItem(res, ['deletion', 'request']);
-      return updated?.id || updated?._id ? updated : { id, ...data };
+      if (updated?.id || updated?._id) return updated;
+      return { id, status: data.action === 'execute' ? 'completed' : 'cancelled' };
     } catch (err) {
       return rejectWithValue(getErrorMessage(err, 'Failed to update deletion request'));
     }
@@ -319,9 +320,9 @@ export const updateAccountDeletionAsync = createAsyncThunk(
 
 export const fetchAccountExports = createAsyncThunk(
   'cms/fetchAccountExports',
-  async (_, { rejectWithValue }) => {
+  async (status = 'all', { rejectWithValue }) => {
     try {
-      const res = await apiGetAccountExports();
+      const res = await apiGetAccountExports({ status });
       return extractList(res, ['exports', 'requests', 'items']);
     } catch (err) {
       return rejectWithValue(getErrorMessage(err, 'Failed to load data export requests'));
@@ -472,7 +473,14 @@ const cmsSlice = createSlice({
         const id = action.payload?.id || action.payload?._id;
         const idx = state.exportsList.findIndex((e) => (e.id || e._id) === id);
         if (idx !== -1) state.exportsList[idx] = { ...state.exportsList[idx], ...action.payload };
-      });
+      })
+      // Show every failed CMS / support request, not only the policies list
+      .addMatcher(
+        (action) => action.type.startsWith('cms/') && action.type.endsWith('/rejected'),
+        (state, action) => {
+          state.error = action.payload || 'Request failed';
+        }
+      );
   },
 });
 

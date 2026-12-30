@@ -99,10 +99,10 @@ export const apiUpdateBanner = (id, data) => patch(url.CONTENT_BANNER_BY_ID(id),
 export const apiDeleteBanner = (id) => del(url.CONTENT_BANNER_BY_ID(id));
 
 // Support & Account Requests
-export const apiGetSupportTickets = () => get(url.SUPPORT_TICKETS);
+export const apiGetSupportTickets = (params = {}) => get(url.SUPPORT_TICKETS, { params });
 export const apiUpdateSupportTicket = (id, data) => patch(url.SUPPORT_TICKET_BY_ID(id), data);
-export const apiGetAccountDeletions = () => get(url.ACCOUNT_DELETIONS);
+export const apiGetAccountDeletions = (params = {}) => get(url.ACCOUNT_DELETIONS, { params });
 export const apiUpdateAccountDeletion = (id, data) =>
   patch(url.ACCOUNT_DELETION_BY_ID(id), data);
-export const apiGetAccountExports = () => get(url.ACCOUNT_EXPORTS);
+export const apiGetAccountExports = (params = {}) => get(url.ACCOUNT_EXPORTS, { params });
 export const apiUpdateAccountExport = (id, data) => patch(url.ACCOUNT_EXPORT_BY_ID(id), data);

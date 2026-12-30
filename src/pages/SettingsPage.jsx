@@ -14,6 +14,7 @@ import {
   changeLayout,
   setLanguage,
 } from '../store/slices/layoutSlice';
+import { formatDateTime } from '../helpers/normalize';
 import { LANGUAGES } from '../assets/js/themeConfig';
 
 export default function SettingsPage() {
@@ -238,13 +239,13 @@ export default function SettingsPage() {
                   <tr key={log.id || log._id || idx}>
                     <td className="py-2.5 px-4 font-semibold">{log.action || log.event}</td>
                     <td className="py-2.5 px-4 text-[var(--text-secondary)]">
-                      {log.adminEmail || log.actor || log.adminId || '—'}
+                      {log.admin_name || log.admin_email || log.admin_id || '—'}
                     </td>
                     <td className="py-2.5 px-4 text-[var(--text-secondary)]">
-                      {log.target || log.resource || '—'}
+                      {[log.target_type, log.target_id].filter(Boolean).join(' ') || '—'}
                     </td>
                     <td className="py-2.5 px-4 text-[var(--text-muted)]">
-                      {log.createdAt || log.timestamp || '—'}
+                      {formatDateTime(log.created_at || log.createdAt) || '—'}
                     </td>
                   </tr>
                 ))}
